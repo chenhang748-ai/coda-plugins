@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.31";
+static NSString *const CodaShelfVersion = @"2.32";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -711,7 +711,18 @@ static NSString *CodaShelfPluginDisabledKey(NSString *pluginKey) {
 
 static BOOL CodaShelfPluginDisabled(NSString *pluginKey) {
     NSString *key = CodaShelfPluginDisabledKey(pluginKey);
-    return key ? CodaShelfBool(key, NO) : NO;
+    if (key.length == 0) return NO;
+    // 音效增强默认关闭：它会把 EQ 节点插进 AVAudioEngine，装上就会让锁屏暂停。
+    BOOL fallback = [pluginKey containsString:@"音效"] ? YES : NO;
+    return CodaShelfBool(key, fallback);
+}
+
+/// 音效增强按需加载：dylib 在包里但不随启动加载，只有用户打开它的开关才 dlopen。
+static BOOL CodaShelfLoadAudioFX(void) {
+    void *handle = dlopen("@executable_path/Frameworks/CodaAudioFX.dylib", RTLD_NOW | RTLD_GLOBAL);
+    if (!handle) handle = dlopen("Frameworks/CodaAudioFX.dylib", RTLD_NOW | RTLD_GLOBAL);
+    NSLog(@"[CodaShelf] 按需加载 CodaAudioFX：%@", handle ? @"成功" : @"失败");
+    return handle != NULL;
 }
 
 @interface CodaShelfPluginMeta : NSObject
@@ -1063,7 +1074,7 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
         NSString *disabledKey = CodaShelfPluginDisabledKey(row.pluginKey);
         if (disabledKey.length > 0) {
             UISwitch *toggle = [[UISwitch alloc] init];
-            toggle.on = !CodaShelfBool(disabledKey, NO);
+            toggle.on = !CodaShelfPluginDisabled(row.pluginKey);
             toggle.onTintColor = UIColor.systemRedColor;
             objc_setAssociatedObject(toggle, &CodaShelfKeyAssociation, row.pluginKey, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [toggle addTarget:self action:@selector(pluginToggleChanged:) forControlEvents:UIControlEventValueChanged];
@@ -1087,13 +1098,24 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
     NSString *disabledKey = CodaShelfPluginDisabledKey(pluginKey);
     if (disabledKey.length == 0) return;
     CodaShelfSetBool(disabledKey, !sender.isOn);
-    [[CodaShelf sharedShelf] applyVisualPreferences];
-    [self.tableView reloadData];
+
     if (!sender.isOn) {
-        NSString *name = pluginKey;
-        [self presentAlertTitle:[NSString stringWithFormat:@"%@ 已关闭", name]
+        [self.tableView reloadData];
+        [self presentAlertTitle:[NSString stringWithFormat:@"%@ 已关闭", pluginKey]
                          message:@"关闭后该插件立即停止工作：入口会提示已关闭，悬浮按钮与实时活动也会收起。重新打开即可恢复。"];
+        return;
     }
+
+    if ([pluginKey containsString:@"音效"]) {
+        BOOL loaded = CodaShelfLoadAudioFX();
+        [self.tableView reloadData];
+        [self presentAlertTitle:loaded ? @"音效增强已开启" : @"音效增强加载失败"
+                         message:loaded
+            ? @"EQ 节点已接入音频引擎，FX 悬浮球已出现。已知副作用：开启后锁屏可能暂停播放，介意就关掉并重启 App。"
+            : @"包里没找到 CodaAudioFX.dylib，检查安装是否完整。"];
+        return;
+    }
+    [self.tableView reloadData];
 }
 
 - (void)toggleChanged:(UISwitch *)sender {
