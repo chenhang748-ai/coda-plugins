@@ -28,7 +28,7 @@ v1.5 是在源码里改的，插件版是注入的，**能力边界不一样**�
 
 **为什么不能纯 dylib：**
 
-- App Intents 的动作列表是构建期由 `appintentsmetadataprocessor` 写进 `Metadata.appintents/` 的，运行时无法注册新动作。dylib 能 hook 已有意图，但变不出新的。
+- App Intents 的动作清单是构建期写进 `Metadata.appintents/extract.actionsdata` 的 JSON，运行时不能"注册"新动作；但清单里记的是类型的 mangled name，只要 dylib 里定义了同名同 mangled 的类型，系统用 `_typeByName` 在进程里就能找到它。所以这套是「dylib + 一份配套的元数据 JSON」，不是纯 dylib，但动作本身完全由 dylib 实现。
 - 实时活动的 UI 必须由 WidgetKit 扩展渲染（独立进程、独立 bundle）。App 进程里的 dylib 只能 `Activity.request`，没有扩展就没有卡片。
 
 所以本仓库是「**dylib + appex + 注入脚本**」的组合，两个 dylib 仍然各管一件事，能单独用。
@@ -154,3 +154,16 @@ docs/analysis.md                           # 逆向分析报告
 ## 八、许可
 
 AGPL-3.0，与上游 Coda 一致。插件代码为独立实现，未复制上游源码；`docs/analysis.md` 中引用的代码片段版权归 Wow-CaiCai / xxbcf 所有。
+---
+
+## 九、快捷指令插件（CodaIntents.dylib）
+
+把官方 Coda 缺的三个动作补回来，注入后快捷指令里就能选到「Coda · 播放 / 暂停 / 播放暂停」，`openAppWhenRun = false`，系统后台执行、**不亮屏**，App 后台关闭也能唤起。
+
+- 源码：`Sources/Intents/CodaIntents.swift`（模块名必须叫 `CodaIOS`）
+- 元数据：`Sources/Intents/project.yml` 让 Xcode 编一个只含同一份源码的壳 App，用它的 `appintentsmetadataprocessor` 产出 `Metadata.appintents`；`make metadata` 即可
+- 注入时 `Metadata.appintents` 与 `CodaIntents.dylib` 必须成对出现，缺一个动作就不出现
+
+动作本体不走 Coda 的 Swift 内部类型（`PlayerService` 是纯 Swift，ObjC 运行时够不着），而是 `MRMediaRemoteSendCommand(0/1/2)` 配合 `MRMediaRemoteSetCanBeNowPlayingApplication` 发播放命令，由 Coda 自己的远程命令处理器响应；冷启动时反复发 6 次、间隔 0.4 秒等它恢复队列。
+
+`make all` 之后的产物多了两个：`build/CodaIntents.dylib`、`build/Metadata.appintents`。
