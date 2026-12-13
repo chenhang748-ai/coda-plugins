@@ -22,13 +22,14 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import <dlfcn.h>
 #import <AVFoundation/AVFoundation.h>
 #import <MediaPlayer/MediaPlayer.h>
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.35";
+static NSString *const CodaShelfVersion = @"2.36";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1914,6 +1915,58 @@ static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSSt
 #pragma mark 底栏防闪（Safari 风格 + 歌词增强同时开启时）
 
 static IMP CodaShelfOriginalApplySafariStyle = NULL;
+static void (*CodaShelfOriginalDidMoveToWindow)(id, SEL) = NULL;
+static BOOL CodaShelfSafariReapplying = NO;
+static BOOL CodaShelfSafariPending = NO;
+static CFTimeInterval CodaShelfLastSafariReapply = 0;
+
+/// Safari 风格下，迷你播放条被搬进插件自己的胶囊里。歌词换行会让 SwiftUI
+/// 重建这条播放条，新条一出现、旧条就掉出窗口；CodaTweak 只在 1 秒心跳里
+/// 才发现这件事，中间这段时间整条是空的——用户看到的就是「整条闪一下」。
+/// 所以这里在视图刚进窗口的那一刻就把它接回去。
+static BOOL CodaShelfLooksLikeBottomBar(UIView *view) {
+    UIWindow *window = view.window;
+    if (!window) return NO;
+    if (view.hidden || view.alpha <= 0.01) return NO;
+    if (CodaShelfSafariReapplying) return NO;
+    CGRect frame = [view convertRect:view.bounds toView:window];
+    if (frame.size.height <= 0 || frame.size.height > 160) return NO;
+    if (frame.size.width < window.bounds.size.width * 0.5) return NO;
+    if (CGRectGetMaxY(frame) < window.bounds.size.height - 130) return NO;
+    return YES;
+}
+
+static void CodaShelfReapplySafariNow(void) {
+    Class managerClass = NSClassFromString(@"CodaTweakManager");
+    if (!managerClass) return;
+    id manager = ((id (*)(id, SEL))objc_msgSend)((id)managerClass, sel_registerName("sharedManager"));
+    if (!manager) return;
+    id style = ((id (*)(id, SEL))objc_msgSend)(manager, sel_registerName("readStyle"));
+    if (![style isKindOfClass:NSString.class] || ![style isEqualToString:@"safari"]) return;
+    id host = ((id (*)(id, SEL))objc_msgSend)(manager, sel_registerName("barHost"));
+    if (!host) return; // Safari 风格没开，或者胶囊还没建好
+    CodaShelfSafariReapplying = YES;
+    ((void (*)(id, SEL))objc_msgSend)(manager, sel_registerName("maintainSafariBar"));
+    CodaShelfSafariReapplying = NO;
+}
+
+static void CodaShelfDidMoveToWindowHook(id self, SEL _cmd) {
+    if (CodaShelfOriginalDidMoveToWindow) CodaShelfOriginalDidMoveToWindow(self, _cmd);
+    if (CodaShelfSafariReapplying) return;
+    if (![self isKindOfClass:UIView.class]) return;
+    if (!CodaShelfBool(@"SafariFlashGuard", YES)) return;
+    if (!CodaShelfLooksLikeBottomBar((UIView *)self)) return;
+    if (CodaShelfSafariPending) return;
+    CodaShelfSafariPending = YES;
+    // 下一轮主队列：还在这次渲染提交之前，接回去就不会被画出来
+    dispatch_async(dispatch_get_main_queue(), ^{
+        CodaShelfSafariPending = NO;
+        CFTimeInterval now = CACurrentMediaTime();
+        if (now - CodaShelfLastSafariReapply < 0.08) return;
+        CodaShelfLastSafariReapply = now;
+        CodaShelfReapplySafariNow();
+    });
+}
 
 static void CodaShelfApplySafariStyleHook(id self, SEL _cmd) {
     IMP imp = CodaShelfOriginalApplySafariStyle;
@@ -1955,6 +2008,13 @@ static void CodaShelfApplySafariStyleHook(id self, SEL _cmd) {
     if (!target || !targetMethod) return;
     CodaShelfOriginalApplySafariStyle = method_getImplementation(targetMethod);
     method_setImplementation(targetMethod, (IMP)CodaShelfApplySafariStyleHook);
+
+    // 播放条被 SwiftUI 重建时，趁它刚进窗口就接回去，别等 1 秒心跳
+    Method moveToWindow = class_getInstanceMethod(UIView.class, @selector(didMoveToWindow));
+    if (moveToWindow && !CodaShelfOriginalDidMoveToWindow) {
+        CodaShelfOriginalDidMoveToWindow = (void (*)(id, SEL))method_getImplementation(moveToWindow);
+        method_setImplementation(moveToWindow, (IMP)CodaShelfDidMoveToWindowHook);
+    }
     NSLog(@"[CodaShelf] 底栏防闪已挂到 %@", NSStringFromClass(target));
 }
 
