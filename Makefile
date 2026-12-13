@@ -35,8 +35,6 @@ $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttribu
 		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
 
 intents: $(BUILD)/CodaIntents.dylib
-	python3 Scripts/gen_intents_metadata.py $(BUILD)/CodaIntents.dylib \
-		Resources/Metadata.appintents $(BUILD)/Metadata.appintents
 
 $(BUILD)/CodaIntents.dylib: Sources/Intents/CodaIntents.swift | $(BUILD)
 	swiftc $(SWIFTFLAGS) -module-name CodaIOS -emit-library -o $@ \

@@ -33,6 +33,32 @@ jobs:
           fi
           tail -n 40 build.log
 
+      - name: 探测 AppIntents 元数据生成
+        run: |
+          echo "=== help ==="
+          xcrun appintentsmetadataprocessor --help 2>&1 | head -n 60 || true
+
+          TOOLCHAIN="$(xcode-select -p)"
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          echo "=== 从 dylib 提取 ==="
+          xcrun appintentsmetadataprocessor \
+            --toolchain-dir "$TOOLCHAIN" \
+            --module-name CodaIOS \
+            --sdk-root "$SDK" \
+            --xcode-version "$(xcodebuild -version | tail -n 1 | sed 's/Build version //')" \
+            --platform-family iOS \
+            --deployment-target 16.2 \
+            --bundle-identifier wow.caicai.coda \
+            --output build/gen-metadata \
+            --target-triple arm64-apple-ios16.2 \
+            --binary-file build/CodaIntents.dylib \
+            --compile-time-extraction \
+            --deployment-aware-processing \
+            2>&1 | tail -n 25 || true
+          echo "=== 结果 ==="
+          ls -la build/gen-metadata 2>/dev/null || echo "没有产物"
+          cat build/gen-metadata/extract.actionsdata 2>/dev/null | head -c 1200 || true
+
       - name: 校验产物
         run: |
           file build/CodaAutoPlay.dylib
@@ -70,3 +96,4 @@ jobs:
             build/CodaIntents.dylib
             build/CodaPluginsLiveActivity.appex
             build/Metadata.appintents
+            build/gen-metadata
