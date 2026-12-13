@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.10";
+static NSString *const CodaShelfVersion = @"2.11";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -635,13 +635,39 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
 @property (nonatomic, copy) NSString *latest;
 @property (nonatomic, copy) NSString *repo;
 @property (nonatomic, assign) BOOL newer;
+@property (nonatomic, assign) BOOL loading;
 @end
 
 @implementation CodaShelfUpdateItem
 @end
 
+static NSArray<NSNumber *> *CodaShelfVersionParts(NSString *version) {
+    NSString *clean = [version ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (clean.length > 0 && ([clean hasPrefix:@"v"] || [clean hasPrefix:@"V"])) {
+        clean = [clean substringFromIndex:1];
+    }
+    NSMutableArray<NSNumber *> *parts = [NSMutableArray array];
+    for (NSString *piece in [clean componentsSeparatedByString:@"."]) {
+        [parts addObject:@(piece.integerValue)];
+    }
+    return parts;
+}
+
+static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
+    NSArray<NSNumber *> *a = CodaShelfVersionParts(candidate);
+    NSArray<NSNumber *> *b = CodaShelfVersionParts(baseline);
+    NSUInteger count = MAX(a.count, b.count);
+    for (NSUInteger index = 0; index < count; index++) {
+        NSInteger left = index < a.count ? a[index].integerValue : 0;
+        NSInteger right = index < b.count ? b[index].integerValue : 0;
+        if (left != right) return left > right;
+    }
+    return NO;
+}
+
 @interface CodaShelfUpdateVC : UITableViewController
-@property (nonatomic, strong) NSArray<CodaShelfUpdateItem *> *items;
+@property (nonatomic, strong) NSMutableArray<CodaShelfUpdateItem *> *items;
+- (void)applyLatest:(NSString *)latest atIndex:(NSInteger)index;
 @end
 
 @implementation CodaShelfUpdateVC
@@ -663,12 +689,26 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 
+- (void)applyLatest:(NSString *)latest atIndex:(NSInteger)index {
+    if (index < 0 || index >= (NSInteger)self.items.count) return;
+    CodaShelfUpdateItem *item = self.items[index];
+    NSString *clean = [latest ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (clean.length > 0 && ([clean hasPrefix:@"v"] || [clean hasPrefix:@"V"])) {
+        clean = [clean substringFromIndex:1];
+    }
+    item.loading = NO;
+    item.latest = clean;
+    item.newer = clean.length > 0 && CodaShelfVersionNewer(clean, item.current);
+    [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:index inSection:0]]
+                          withRowAnimation:UITableViewRowAnimationNone];
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     return self.items.count;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return @"点按标有「可更新」的一项，会跳到该插件的发布页。";
+    return @"每行结果回来就填一行；点按标有「可更新」的一项，会跳到该插件的发布页。";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -680,6 +720,18 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
     cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
     cell.textLabel.text = item.name;
     cell.detailTextLabel.numberOfLines = 2;
+    cell.accessoryView = nil;
+
+    if (item.loading) {
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"当前 v%@ · 正在检测…", item.current];
+        cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+        UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+        [spinner startAnimating];
+        cell.accessoryView = spinner;
+        cell.accessoryType = UITableViewCellAccessoryNone;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        return cell;
+    }
 
     if (item.latest.length == 0) {
         cell.detailTextLabel.text = [NSString stringWithFormat:@"当前 v%@ · 联网获取失败", item.current];
@@ -890,10 +942,7 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
 }
 
 - (void)checkUpdates {
-    static BOOL checking = NO;
-    if (checking) return;
     if (self.presentedViewController) return;
-    checking = YES;
 
     NSMutableArray<NSDictionary *> *targets = [NSMutableArray array];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
@@ -909,48 +958,31 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
                              @"repo": @"lanrenwanji/coda-plugins"}];
     }
 
-    NSMutableArray<NSDictionary *> *results = [NSMutableArray array];
-    dispatch_group_t group = dispatch_group_create();
+    // 先把页面立起来，每行带转圈；结果回来一行就填一行，不让人对着空屏等。
+    NSMutableArray<CodaShelfUpdateItem *> *items = [NSMutableArray array];
     for (NSDictionary *target in targets) {
-        dispatch_group_enter(group);
-        [self fetchLatestVersionForRepo:target[@"repo"] completion:^(NSString *latest) {
-            @synchronized (results) {
-                [results addObject:@{@"name": target[@"name"], @"repo": target[@"repo"],
-                                     @"current": target[@"version"], @"latest": latest ?: @""}];
-            }
-            dispatch_group_leave(group);
-        }];
+        CodaShelfUpdateItem *item = [CodaShelfUpdateItem new];
+        item.name = target[@"name"];
+        item.current = target[@"version"];
+        item.repo = target[@"repo"];
+        item.loading = YES;
+        [items addObject:item];
     }
 
-    __weak typeof(self) weakSelf = self;
-    dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-        if (!weakSelf) {
-            checking = NO;
-            return;
-        }
-        NSMutableArray<CodaShelfUpdateItem *> *items = [NSMutableArray array];
-        for (NSDictionary *result in results) {
-            CodaShelfUpdateItem *item = [CodaShelfUpdateItem new];
-            item.name = result[@"name"];
-            item.current = result[@"current"];
-            item.repo = result[@"repo"];
-            NSString *latest = result[@"latest"];
-            latest = [latest stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            if (latest.length > 0 && ([latest hasPrefix:@"v"] || [latest hasPrefix:@"V"])) {
-                latest = [latest substringFromIndex:1];
-            }
-            item.latest = latest;
-            item.newer = latest.length > 0 && [weakSelf isVersion:latest newerThan:item.current];
-            [items addObject:item];
-        }
+    CodaShelfUpdateVC *page = [CodaShelfUpdateVC new];
+    page.items = items;
+    UINavigationController *wrapper = [[UINavigationController alloc] initWithRootViewController:page];
+    [self presentViewController:wrapper animated:YES completion:nil];
 
-        CodaShelfUpdateVC *page = [CodaShelfUpdateVC new];
-        page.items = items;
-        UINavigationController *wrapper = [[UINavigationController alloc] initWithRootViewController:page];
-        [weakSelf presentViewController:wrapper animated:YES completion:^{
-            checking = NO;
+    __weak CodaShelfUpdateVC *weakPage = page;
+    for (NSInteger index = 0; index < (NSInteger)targets.count; index++) {
+        NSString *repo = targets[index][@"repo"];
+        [self fetchLatestVersionForRepo:repo completion:^(NSString *latest) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakPage applyLatest:latest atIndex:index];
+            });
         }];
-    });
+    }
 }
 
 - (NSURLSession *)updateSession {
