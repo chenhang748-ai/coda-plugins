@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.34";
+static NSString *const CodaShelfVersion = @"2.35";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1911,6 +1911,53 @@ static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSSt
     [session setActive:YES error:nil];
 }
 
+#pragma mark 底栏防闪（Safari 风格 + 歌词增强同时开启时）
+
+static IMP CodaShelfOriginalApplySafariStyle = NULL;
+
+static void CodaShelfApplySafariStyleHook(id self, SEL _cmd) {
+    IMP imp = CodaShelfOriginalApplySafariStyle;
+    if (!imp) return;
+    if (!CodaShelfBool(@"SafariFlashGuard", YES)) {
+        ((void (*)(id, SEL))imp)(self, _cmd);
+        return;
+    }
+    // CodaTweak 每次重组 Safari 底栏都会走这里。歌词换行时迷你播放条重排，
+    // 重组自带的那层隐式动画叠在重排上，看上去就是「闪一下」。
+    // 把这一轮重组放进无动画事务里，外观不变但不再闪。
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [UIView performWithoutAnimation:^{
+        ((void (*)(id, SEL))imp)(self, _cmd);
+    }];
+    [CATransaction commit];
+}
+
+- (void)installSafariFlashGuard {
+    if (CodaShelfOriginalApplySafariStyle) return;
+    SEL applySel = NSSelectorFromString(@"applySafariStyle");
+    SEL maintainSel = NSSelectorFromString(@"maintainSafariBar");
+    if (!applySel || !maintainSel) return;
+    unsigned int count = 0;
+    Class *classes = objc_copyClassList(&count);
+    Class target = Nil;
+    Method targetMethod = NULL;
+    for (unsigned int i = 0; i < count; i++) {
+        Class cls = classes[i];
+        Method apply = class_getInstanceMethod(cls, applySel);
+        if (!apply) continue;
+        if (!class_getInstanceMethod(cls, maintainSel)) continue;
+        target = cls;
+        targetMethod = apply;
+        break;
+    }
+    free(classes);
+    if (!target || !targetMethod) return;
+    CodaShelfOriginalApplySafariStyle = method_getImplementation(targetMethod);
+    method_setImplementation(targetMethod, (IMP)CodaShelfApplySafariStyleHook);
+    NSLog(@"[CodaShelf] 底栏防闪已挂到 %@", NSStringFromClass(target));
+}
+
 - (void)installAudioGuard {
     if (self.audioGuardInstalled) return;
     self.audioGuardInstalled = YES;
@@ -2032,6 +2079,15 @@ static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSSt
     self.timer = timer;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
     [self installAudioGuard];
+    // CodaTweak 可能比本插件晚加载，多补几次
+    [self installSafariFlashGuard];
+    for (NSNumber *delay in @[@1.5, @4.0, @8.0]) {
+        NSTimeInterval seconds = delay.doubleValue;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [weakSelf installSafariFlashGuard];
+        });
+    }
     NSLog(@"[CodaShelf] 已加载 v%@", CodaShelfVersion);
 }
 
