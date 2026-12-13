@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.12";
+static NSString *const CodaShelfVersion = @"2.13";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -562,6 +562,94 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 
 @end
 
+#pragma mark - 音效增强页面
+
+@interface CodaShelfAudioFXVC : UITableViewController
+@end
+
+@implementation CodaShelfAudioFXVC
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"音效增强";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.tableView.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, CGFLOAT_MIN)];
+    self.tableView.sectionHeaderHeight = CGFLOAT_MIN;
+
+    UIBarButtonItem *back = [[UIBarButtonItem alloc] initWithTitle:@"返回"
+                                                            style:UIBarButtonItemStylePlain
+                                                           target:self
+                                                           action:@selector(goBack)];
+    self.navigationItem.leftBarButtonItem = back;
+}
+
+- (void)goBack {
+    UINavigationController *nav = self.navigationController;
+    if (nav && nav.viewControllers.count > 1) {
+        [nav popViewControllerAnimated:YES];
+    } else {
+        [self dismissViewControllerAnimated:YES completion:nil];
+    }
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if (section == 0) return 3;
+    if (section == 1) return 2;
+    return 1;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    if (section == 0) return @"实时处理";
+    if (section == 1) return @"怎么打开面板";
+    return @"来源";
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 0) return @"参数在面板里调，改完自动保存，下次进 App 仍是这套。";
+    return nil;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    static NSString *reuse = @"CodaShelfFXCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuse];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    cell.accessoryType = UITableViewCellAccessoryNone;
+    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+    cell.detailTextLabel.numberOfLines = 0;
+    cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+
+    if (indexPath.section == 0) {
+        NSArray<NSString *> *titles = @[@"十段均衡器", @"七组预设", @"增益与声场"];
+        NSArray<NSString *> *details = @[
+            @"31 Hz ~ 16 kHz，每段 -12 dB ~ +12 dB",
+            @"原声、流行、摇滚、低音、人声、电音、古典",
+            @"前级增益、低音增强、声场宽度，外加防爆音软限幅",
+        ];
+        cell.textLabel.text = titles[indexPath.row];
+        cell.detailTextLabel.text = details[indexPath.row];
+        return cell;
+    }
+
+    if (indexPath.section == 1) {
+        if (indexPath.row == 0) {
+            cell.textLabel.text = @"界面上的 FX 按钮";
+            cell.detailTextLabel.text = @"装好后所有页面都会浮一个 FX 圆钮，点开就是调音面板，可拖动。";
+        } else {
+            cell.textLabel.text = @"三指轻点屏幕";
+            cell.detailTextLabel.text = @"不想看见按钮时，三指轻点任意位置也能呼出面板。";
+        }
+        return cell;
+    }
+
+    cell.textLabel.text = @"kang12138250-byte/CodaAudioFX";
+    cell.detailTextLabel.text = @"第三方插件 v1.0.0，通过 fishhook 拦 AudioUnit 渲染回调做实时 DSP。";
+    return cell;
+}
+
+@end
+
 #pragma mark - 插件信息
 
 @interface CodaShelfPluginMeta : NSObject
@@ -622,6 +710,12 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
         cache[fileName] = found.length > 0 ? found : @"-";
     }
     return found;
+}
+
+static BOOL CodaShelfDylibInstalled(NSString *fileName) {
+    if (fileName.length == 0) return NO;
+    NSString *path = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:fileName];
+    return [NSFileManager.defaultManager fileExistsAtPath:path];
 }
 
 @implementation CodaShelfPluginMeta
@@ -1220,10 +1314,22 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
         meta.summary = @"锁屏与灵动岛歌词显示、样式自定义";
         [list addObject:meta];
     }
+    if (CodaShelfDylibInstalled(@"CodaAudioFX.dylib")) {
+        CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
+        meta.key = @"音效增强";
+        meta.name = @"音效增强";
+        meta.version = @"1.0.0";
+        meta.repo = @"kang12138250-byte/CodaAudioFX";
+        meta.summary = @"十段均衡、七组预设、低音增强与悬浮 FX 面板，实时处理音频";
+        [list addObject:meta];
+    }
     return list;
 }
 
 - (UIViewController *)settingsControllerForPlugin:(NSString *)key {
+    if ([key containsString:@"音效增强"]) {
+        return [CodaShelfAudioFXVC new];
+    }
     if ([key containsString:@"车机播放"]) {
         return [CodaShelfCarPlayVC new];
     }
