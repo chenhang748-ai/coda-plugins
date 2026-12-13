@@ -29,7 +29,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.37";
+static NSString *const CodaShelfVersion = @"2.41";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
