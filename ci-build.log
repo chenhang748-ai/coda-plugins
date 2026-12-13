@@ -1,0 +1,51 @@
+mkdir -p /Users/runner/work/coda-plugins/coda-plugins/build
+clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -fobjc-arc -O2 -Wall -dynamiclib \
+		-framework Foundation -framework UIKit -framework AVFoundation -framework MediaPlayer -framework QuartzCore \
+		-install_name @rpath/CodaAutoPlay.dylib \
+		-o /Users/runner/work/coda-plugins/coda-plugins/build/CodaAutoPlay.dylib Sources/AutoPlay/CodaAutoPlay.m
+Sources/AutoPlay/CodaAutoPlay.m:90:18: warning: unused variable 'CodaMRPause' [-Wunused-const-variable]
+   90 | static const int CodaMRPause = 1;
+      |                  ^~~~~~~~~~~
+Sources/AutoPlay/CodaAutoPlay.m:91:18: warning: unused variable 'CodaMRToggle' [-Wunused-const-variable]
+   91 | static const int CodaMRToggle = 2;
+      |                  ^~~~~~~~~~~~
+2 warnings generated.
+clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -fobjc-arc -O2 -Wall -c -o /Users/runner/work/coda-plugins/coda-plugins/build/Bootstrap.o Sources/LiveActivity/Bootstrap.c
+swiftc -target arm64-apple-ios16.2 -sdk /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -O -swift-version 5 -module-name CodaPluginsLiveActivity -emit-library -o /Users/runner/work/coda-plugins/coda-plugins/build/CodaLiveActivity.dylib \
+		Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
+		Sources/LiveActivity/CodaLiveActivity.swift \
+		/Users/runner/work/coda-plugins/coda-plugins/build/Bootstrap.o \
+		-framework UIKit -framework MediaPlayer -framework ActivityKit \
+		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
+Sources/LiveActivity/CodaLiveActivity.swift:35:27: error: incorrect argument label in call (have 'forName:object:queue:usingBlock:', expected 'forName:object:queue:using:')
+ 33 |             }
+ 34 |         }
+ 35 |         center.addObserver(forName: UIApplication.didFinishLaunchingNotification,
+    |                           `- error: incorrect argument label in call (have 'forName:object:queue:usingBlock:', expected 'forName:object:queue:using:')
+ 36 |                            object: nil, queue: .main, usingBlock: handler)
+ 37 |         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+
+Sources/LiveActivity/CodaLiveActivity.swift:36:67: warning: converting non-sendable function value to '@Sendable (Notification) -> Void' may introduce data races
+ 34 |         }
+ 35 |         center.addObserver(forName: UIApplication.didFinishLaunchingNotification,
+ 36 |                            object: nil, queue: .main, usingBlock: handler)
+    |                                                                   `- warning: converting non-sendable function value to '@Sendable (Notification) -> Void' may introduce data races
+ 37 |         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+ 38 |                            object: nil, queue: .main, usingBlock: handler)
+
+Sources/LiveActivity/CodaLiveActivity.swift:37:27: error: incorrect argument label in call (have 'forName:object:queue:usingBlock:', expected 'forName:object:queue:using:')
+ 35 |         center.addObserver(forName: UIApplication.didFinishLaunchingNotification,
+ 36 |                            object: nil, queue: .main, usingBlock: handler)
+ 37 |         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+    |                           `- error: incorrect argument label in call (have 'forName:object:queue:usingBlock:', expected 'forName:object:queue:using:')
+ 38 |                            object: nil, queue: .main, usingBlock: handler)
+ 39 |     }
+
+Sources/LiveActivity/CodaLiveActivity.swift:38:67: warning: converting non-sendable function value to '@Sendable (Notification) -> Void' may introduce data races
+ 36 |                            object: nil, queue: .main, usingBlock: handler)
+ 37 |         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+ 38 |                            object: nil, queue: .main, usingBlock: handler)
+    |                                                                   `- warning: converting non-sendable function value to '@Sendable (Notification) -> Void' may introduce data races
+ 39 |     }
+ 40 | 
+make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaLiveActivity.dylib] Error 1
