@@ -13,7 +13,7 @@ import UIKit
 final class CodaLiveActivityController {
     static let shared = CodaLiveActivityController()
 
-    private var activity: Activity<CodaPluginsActivityAttributes>?
+    private var activity: Activity<CodaPluginsActivityAttributesV2>?
     private var timer: Timer?
     private var lastTitle = ""
     private var lastSubtitle = ""
@@ -92,9 +92,9 @@ final class CodaLiveActivityController {
     // MARK: - ActivityKit
 
     private func request(title: String, subtitle: String, playing: Bool) {
-        let attributes = CodaPluginsActivityAttributes(appName: "Coda")
+        let attributes = CodaPluginsActivityAttributesV2(appName: "Coda")
         let content = ActivityContent(
-            state: CodaPluginsActivityAttributes.ContentState(title: title, subtitle: subtitle, isPlaying: playing),
+            state: CodaPluginsActivityAttributesV2.ContentState(title: title, subtitle: subtitle, isPlaying: playing),
             staleDate: nil
         )
         do {
@@ -115,7 +115,7 @@ final class CodaLiveActivityController {
         lastSubtitle = subtitle
         lastPlaying = playing
         let content = ActivityContent(
-            state: CodaPluginsActivityAttributes.ContentState(title: title, subtitle: subtitle, isPlaying: playing),
+            state: CodaPluginsActivityAttributesV2.ContentState(title: title, subtitle: subtitle, isPlaying: playing),
             staleDate: nil
         )
         Task {
@@ -124,7 +124,7 @@ final class CodaLiveActivityController {
     }
 
     private func end() {
-        guard activity != nil || !Activity<CodaPluginsActivityAttributes>.activities.isEmpty else { return }
+        guard activity != nil || !Activity<CodaPluginsActivityAttributesV2>.activities.isEmpty else { return }
         lastTitle = ""
         lastSubtitle = ""
         lastPlaying = false
@@ -132,7 +132,7 @@ final class CodaLiveActivityController {
             self.activity = nil
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
-        for leftover in Activity<CodaPluginsActivityAttributes>.activities {
+        for leftover in Activity<CodaPluginsActivityAttributesV2>.activities {
             Task { await leftover.end(nil, dismissalPolicy: .immediate) }
         }
     }

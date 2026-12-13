@@ -7,7 +7,7 @@ import Foundation
 /// 两边的 module name 必须一致（本工程都叫 CodaPluginsLiveActivity），
 /// 否则 ActivityKit 会认为是两个不同的 Attributes 类型，卡片不会渲染。
 @available(iOS 16.2, *)
-public struct CodaPluginsActivityAttributes: ActivityAttributes {
+public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         /// 第一行：歌名（Coda 会把锁屏歌词写进 now-playing 的 title，这里跟着走）。
         public var title: String

@@ -2,12 +2,16 @@
 //  CodaPluginHub.m
 //  Coda 插件合集 · 插件中心
 //
-//  为什么这么写：
-//    Coda 的设置页是 SwiftUI 的 NavigationStack，宿主是 _UIHostingController，
-//    它的 navigationController 是 nil，所以不能从 VC 反查 navigationBar，
-//    必须直接在窗口层级里找 UINavigationBar。
-//    CodaTweak 与歌词增强会把各自的入口按钮塞进导航栏的 host view，
-//    所以隐藏也要在整个窗口里扫，扫到就当是我们自己的按钮一样对待。
+//  几个踩过的坑，写在这里免得再犯：
+//    1. Coda 的设置页是 SwiftUI NavigationStack，宿主 _UIHostingController 的
+//       navigationController 是 nil，必须直接在窗口层级里找 UINavigationBar；
+//    2. CodaTweak / 歌词增强 的入口按钮外面还套了一层「胶囊」容器视图，
+//       只把里面的 UIButton 拿掉，胶囊背景还在，所以必须连容器一起移除；
+//    3. 我们的按钮不能塞进它们的容器里（坐标空间是容器的，位置会跑到标题下面），
+//       要挂在导航栏的父视图上，并用导航栏坐标换算；
+//    4. 点列表里的第三方插件，直接实例化它们自己的设置页类最稳
+//       （歌词增强 LRCPluginSettingsVC、CodaTweak CodaPluginSettingsViewController），
+//       sendActions 对用 gesture 的按钮无效。
 //
 
 #import <Foundation/Foundation.h>
@@ -16,10 +20,10 @@
 
 static NSString *const CodaHubConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaHubButtonTag = 0x434F4448; // 'CODH'
-static NSString *const CodaHubVersion = @"1.1";
+static NSString *const CodaHubVersion = @"1.2";
 static char CodaHubKeyAssociation;
 
-#pragma mark - 配置（与 AutoPlay / LiveActivity 共用 Documents/CodaPlugins.plist）
+#pragma mark - 配置
 
 static NSString *CodaHubConfigPath(void) {
     NSString *documents = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
@@ -66,8 +70,6 @@ static UIWindow *CodaHubKeyWindow(void) {
     return app.windows.firstObject;
 }
 
-/// 在整棵视图树里收集 UINavigationBar。Coda 设置页是 SwiftUI NavigationStack，
-/// 直接拿不到 navigationController，只能这样找。
 static void CodaHubCollectNavBars(UIView *view, NSMutableArray<UINavigationBar *> *result, NSInteger depth) {
     if (!view || depth > 20) return;
     if ([view isKindOfClass:UINavigationBar.class] && !view.hidden) {
@@ -78,18 +80,17 @@ static void CodaHubCollectNavBars(UIView *view, NSMutableArray<UINavigationBar *
     }
 }
 
-static UINavigationBar *CodaHubFindSettingsBar(void) {
+static UINavigationBar *CodaHubFindNavBar(void) {
     NSMutableArray<UINavigationBar *> *bars = [NSMutableArray array];
     CodaHubCollectNavBars(CodaHubKeyWindow(), bars, 0);
-
-    UINavigationBar *fallback = nil;
+    UINavigationBar *any = nil;
     for (UINavigationBar *bar in bars) {
         if (bar.bounds.size.height < 20) continue;
-        if (!fallback) fallback = bar;
+        if (!any) any = bar;
         NSString *title = bar.topItem.title ?: @"";
         if ([title containsString:@"设置"]) return bar;
     }
-    return fallback;
+    return any;
 }
 
 static void CodaHubCollectButtons(UIView *view, NSMutableArray<UIButton *> *result, NSInteger depth) {
@@ -117,7 +118,6 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
 @property (nonatomic, copy) NSString *detail;
 @property (nonatomic, copy) NSString *prefKey;
 @property (nonatomic, strong) NSString *foreignKey;
-@property (nonatomic, assign) BOOL showsDisclosure;
 + (instancetype)switchRow:(NSString *)title detail:(NSString *)detail key:(NSString *)key;
 + (instancetype)linkRow:(NSString *)title detail:(NSString *)detail;
 @end
@@ -134,7 +134,6 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
     CodaHubRow *row = [CodaHubRow new];
     row.title = title;
     row.detail = detail;
-    row.showsDisclosure = YES;
     return row;
 }
 @end
@@ -147,10 +146,13 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
 @property (nonatomic, strong) NSMutableDictionary<NSString *, UIButton *> *foreignButtons;
 @property (nonatomic, assign) BOOL lastWasSettings;
 @property (nonatomic, assign) NSTimeInterval lastSettingsAt;
+@property (nonatomic, assign) CGRect lastPillRectInBar;
+@property (nonatomic, assign) BOOL hasPillRect;
 + (instancetype)sharedHub;
 - (void)start;
 - (NSArray<NSString *> *)foreignKeys;
-- (void)activateForeign:(NSString *)key from:(UIViewController *)presenter;
+- (UIViewController *)settingsControllerForForeign:(NSString *)key;
+- (BOOL)fireForeignButton:(NSString *)key;
 @end
 
 #pragma mark - 插件列表
@@ -185,15 +187,9 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
                            key:@"LiveActivityEnabled"],
     ]];
 
-    NSDictionary *info = @{
-        @"快捷指令": @"播放 / 暂停 / 播放暂停，可在快捷指令 App 里搜索 Coda 添加",
-    };
     NSMutableArray *notes = [NSMutableArray array];
-    for (NSString *title in info) {
-        CodaHubRow *row = [CodaHubRow linkRow:title detail:info[title]];
-        row.showsDisclosure = NO;
-        [notes addObject:row];
-    }
+    CodaHubRow *shortcut = [CodaHubRow linkRow:@"快捷指令" detail:@"播放 / 暂停 / 播放暂停，可在快捷指令 App 里搜索 Coda 添加"];
+    [notes addObject:shortcut];
     [built addObject:notes];
 
     NSArray<NSString *> *keys = [[CodaPluginHub sharedHub] foreignKeys];
@@ -209,7 +205,6 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
 
     CodaHubRow *about = [CodaHubRow linkRow:@"关于插件合集"
                                      detail:[NSString stringWithFormat:@"版本 %@", CodaHubVersion]];
-    about.showsDisclosure = NO;
     [built addObject:@[about]];
 
     self.sections = built;
@@ -271,31 +266,50 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
     }
 }
 
+- (void)presentAlertTitle:(NSString *)title message:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)pushController:(UIViewController *)controller {
+    if (self.navigationController) {
+        [self.navigationController pushViewController:controller animated:YES];
+        return;
+    }
+    UINavigationController *wrapper = [[UINavigationController alloc] initWithRootViewController:controller];
+    [self presentViewController:wrapper animated:YES completion:nil];
+}
+
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     CodaHubRow *row = self.sections[indexPath.section][indexPath.row];
     if (row.prefKey.length > 0) return;
 
     if ([row.title isEqualToString:@"快捷指令"]) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"快捷指令"
-                                                                       message:@"已注册三个动作：\n· Coda 播放\n· Coda 暂停\n· Coda 播放/暂停\n\n在快捷指令 App 里搜索「Coda」即可添加。"
-                                                                preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:alert animated:YES completion:nil];
+        [self presentAlertTitle:@"快捷指令"
+                         message:@"已注册三个动作：\n· Coda 播放\n· Coda 暂停\n· Coda 播放/暂停\n\n在快捷指令 App 里搜索「Coda」即可添加。"];
         return;
     }
 
     if ([row.title isEqualToString:@"关于插件合集"]) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Coda 插件合集"
-                                                                       message:[NSString stringWithFormat:@"版本 %@\ngithub.com/lanrenwanji/coda-plugins", CodaHubVersion]
-                                                                preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:alert animated:YES completion:nil];
+        [self presentAlertTitle:@"Coda 插件合集"
+                         message:[NSString stringWithFormat:@"版本 %@\ngithub.com/lanrenwanji/coda-plugins", CodaHubVersion]];
         return;
     }
 
     if (row.foreignKey.length > 0) {
-        [[CodaPluginHub sharedHub] activateForeign:row.foreignKey from:self];
+        CodaPluginHub *hub = [CodaPluginHub sharedHub];
+        UIViewController *controller = [hub settingsControllerForForeign:row.foreignKey];
+        if (controller) {
+            controller.title = row.title;
+            [self pushController:controller];
+            return;
+        }
+        if ([hub fireForeignButton:row.foreignKey]) return;
+        [self presentAlertTitle:row.title message:@"没找到这个插件的设置页，可能是插件版本不匹配。"];
     }
 }
 
@@ -324,17 +338,35 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
     return keys;
 }
 
-- (void)activateForeign:(NSString *)key from:(UIViewController *)presenter {
-    UIButton *button = self.foreignButtons[key];
-    if (!button) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:key
-                                                                       message:@"这个插件的入口按钮当前不在界面上，先回到设置页再试一次。"
-                                                                preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
-        [presenter presentViewController:alert animated:YES completion:nil];
-        return;
+- (UIViewController *)settingsControllerForForeign:(NSString *)key {
+    NSString *className = [key containsString:@"歌词"] ? @"LRCPluginSettingsVC" : @"CodaPluginSettingsViewController";
+    Class cls = NSClassFromString(className);
+    if (!cls) {
+        NSLog(@"[CodaPlugins/Hub] 找不到类 %@", className);
+        return nil;
     }
-    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+    @try {
+        UIViewController *controller = [[cls alloc] init];
+        if (!controller) return nil;
+        // 有些实现把界面放在 nib 里，view 为 nil 时提前加载一次，能崩就退回别的路径。
+        [controller loadViewIfNeeded];
+        if (!controller.view) return nil;
+        return controller;
+    } @catch (NSException *exception) {
+        NSLog(@"[CodaPlugins/Hub] 实例化 %@ 失败：%@", className, exception.reason);
+        return nil;
+    }
+}
+
+- (BOOL)fireForeignButton:(NSString *)key {
+    UIButton *button = self.foreignButtons[key];
+    if (!button) return NO;
+    @try {
+        [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+        return YES;
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
 }
 
 - (void)start {
@@ -352,30 +384,18 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
     UIWindow *window = CodaHubKeyWindow();
     if (!window) return;
 
-    UINavigationBar *bar = CodaHubFindSettingsBar();
-    // 只认标题里带「设置」的导航栏，避免把别的页面当成设置页。
-    UINavigationBar *settingsBar = nil;
-    if (bar) {
-        NSMutableArray<UINavigationBar *> *bars = [NSMutableArray array];
-        CodaHubCollectNavBars(window, bars, 0);
-        for (UINavigationBar *candidate in bars) {
-            NSString *title = candidate.topItem.title ?: @"";
-            if ([title containsString:@"设置"]) { settingsBar = candidate; break; }
-        }
-    }
+    UINavigationBar *bar = CodaHubFindNavBar();
     NSString *currentTitle = bar ? (bar.topItem.title ?: @"") : @"";
     NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
 
-    // 先把第三方插件塞进来的入口按钮收起来，无论当前是不是设置页都收，
-    // 免得它们在别的页面残留。
+    // 收集并移除第三方插件塞进来的入口：连外层胶囊容器一起移除，
+    // 只 remove 按钮的话白色胶囊底还留在那里，截图里就是两个空壳。
     NSMutableArray<UIButton *> *all = [NSMutableArray array];
     CodaHubCollectButtons(window, all, 0);
+
     BOOL sawForeign = NO;
-    CGFloat mountX = -1;
-    CGFloat mountY = 0;
-    CGFloat mountW = 84;
-    CGFloat mountH = 34;
-    UIView *mountView = nil;
+    CGRect pillRectInBar = CGRectZero;
+    BOOL hasPillRect = NO;
 
     for (UIButton *button in all) {
         if (button.tag == CodaHubButtonTag) continue;
@@ -388,54 +408,51 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
         sawForeign = YES;
         self.foreignButtons[isLyrics ? @"歌词增强" : @"CodaTweak"] = button;
 
-        // 记录左上方第一个入口按钮的位置，作为我们自己按钮的落点。
-        UIView *container = button.superview;
-        if (container && mountView == nil) {
-            CGRect frame = [container convertRect:button.frame fromView:button.superview];
-            mountView = container;
-            mountX = frame.origin.x;
-            mountY = frame.origin.y;
-            mountW = MAX(frame.size.width, 64);
-            mountH = frame.size.height > 0 ? frame.size.height : 34;
+        UIView *pill = button.superview;
+        BOOL pillLooksLikeCapsule = pill && pill != window &&
+            pill.bounds.size.height <= 80 && pill.bounds.size.width <= 260;
+        if (pillLooksLikeCapsule) {
+            if (!hasPillRect && bar) {
+                CGRect rect = [bar convertRect:pill.bounds fromView:pill];
+                if (rect.size.width > 0) {
+                    pillRectInBar = rect;
+                    hasPillRect = YES;
+                }
+            }
+            [pill removeFromSuperview];
+        } else {
+            [button removeFromSuperview];
         }
-        [button removeFromSuperview];
     }
 
-    // 三个判据一起用：
-    //   1. 有导航栏标题写着「设置」；
-    //   2. 刚才扫到了第三方插件的入口按钮（它们只在设置页出现）；
-    //   3. 上一轮判定是设置页，且这轮标题仍然是空的（页面切换时标题会变成别的）。
-    BOOL settings = (settingsBar != nil) || sawForeign;
+    if (hasPillRect) {
+        self.lastPillRectInBar = pillRectInBar;
+        self.hasPillRect = YES;
+    }
+
+    BOOL settings = (bar != nil && [currentTitle containsString:@"设置"]) || sawForeign;
     if (!settings && currentTitle.length == 0 && self.lastWasSettings && now - self.lastSettingsAt < 6.0) {
         settings = YES;
     }
     if (currentTitle.length > 0 && ![currentTitle containsString:@"设置"] && !sawForeign) {
         settings = NO;
     }
-    if (settings) {
-        self.lastWasSettings = YES;
-        self.lastSettingsAt = now;
-    } else {
-        self.lastWasSettings = NO;
-    }
+    self.lastWasSettings = settings;
+    if (settings) self.lastSettingsAt = now;
 
     if (!settings) {
         self.entryButton.hidden = YES;
         return;
     }
-    // 挂载优先级：第三方按钮原来的宿主容器（位置最贴合原样式）> 设置页导航栏 > 窗口。
-    UIView *host = mountView ?: ((settingsBar ?: bar) ? (UIView *)(settingsBar ?: bar) : window);
-    UINavigationBar *hostBar = nil;
-    if ([host isKindOfClass:UINavigationBar.class]) hostBar = (UINavigationBar *)host;
-    [self installEntryInHost:host bar:hostBar preferredX:mountX preferredY:mountY width:mountW height:mountH];
+
+    [self mountEntryOnBar:bar];
 }
 
-- (void)installEntryInHost:(UIView *)host
-                       bar:(UINavigationBar *)bar
-              preferredX:(CGFloat)x
-              preferredY:(CGFloat)y
-                   width:(CGFloat)width
-                  height:(CGFloat)height {
+/// 把我们的「插件」按钮放在导航栏父视图上，坐标按导航栏换算，
+/// 位置对齐被移除的第一个胶囊。
+- (void)mountEntryOnBar:(UINavigationBar *)bar {
+    if (!bar) return;
+
     if (!self.entryButton) {
         UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
         button.tag = CodaHubButtonTag;
@@ -443,30 +460,35 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
         button.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
         [button setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
         button.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.95];
-        button.layer.cornerRadius = 17;
         button.layer.borderWidth = 0.5;
         button.layer.borderColor = [UIColor colorWithWhite:0.0 alpha:0.14].CGColor;
+        button.layer.masksToBounds = YES;
         [button addTarget:self action:@selector(openPluginList:) forControlEvents:UIControlEventTouchUpInside];
         self.entryButton = button;
     }
 
+    UIView *host = bar.superview ?: bar;
     UIButton *button = self.entryButton;
     button.hidden = NO;
+
+    CGRect barFrame = [host convertRect:bar.bounds fromView:bar];
+
+    CGRect frame;
+    if (self.hasPillRect && self.lastPillRectInBar.size.height > 0) {
+        CGRect pill = self.lastPillRectInBar;
+        frame = CGRectMake(barFrame.origin.x + pill.origin.x,
+                           barFrame.origin.y + pill.origin.y,
+                           MAX(pill.size.width, 64),
+                           pill.size.height);
+    } else {
+        frame = CGRectMake(barFrame.origin.x + 16,
+                           barFrame.origin.y + 4,
+                           84, 34);
+    }
+
     if (button.superview != host) {
         [button removeFromSuperview];
         [host addSubview:button];
-    }
-
-    CGRect frame;
-    if (x >= 0 && button.superview == host) {
-        frame = CGRectMake(x, y, MAX(width, 64), height);
-    } else {
-        CGFloat barHeight = bar ? bar.bounds.size.height : 44;
-        frame = CGRectMake(16, (barHeight - 34) / 2.0, 64, 34);
-        // 有返回按钮时往右让一点，别压住返回键。
-        if (bar && (bar.topItem.leftBarButtonItem || bar.backItem)) {
-            frame.origin.x = 56;
-        }
     }
     button.frame = frame;
     button.layer.cornerRadius = frame.size.height / 2.0;
@@ -474,27 +496,22 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
 }
 
 - (void)openPluginList:(__unused UIButton *)sender {
-    // 找一个能 push 的导航控制器，找不到就模态呈现。
-    UIViewController *presenter = nil;
-    UINavigationController *nav = nil;
     UIWindow *window = CodaHubKeyWindow();
     UIViewController *root = window.rootViewController;
     while (root.presentedViewController) root = root.presentedViewController;
-    if ([root isKindOfClass:UINavigationController.class]) {
-        nav = (UINavigationController *)root;
-        presenter = nav.topViewController;
-    } else {
-        presenter = root;
-        while (presenter.presentedViewController) presenter = presenter.presentedViewController;
-    }
 
     CodaPluginHubListVC *list = [CodaPluginHubListVC new];
+
+    UINavigationController *nav = nil;
+    if ([root isKindOfClass:UINavigationController.class]) {
+        nav = (UINavigationController *)root;
+    }
     if (nav) {
         [nav pushViewController:list animated:YES];
         return;
     }
     UINavigationController *wrapper = [[UINavigationController alloc] initWithRootViewController:list];
-    [presenter presentViewController:wrapper animated:YES completion:nil];
+    [root presentViewController:wrapper animated:YES completion:nil];
 }
 
 @end

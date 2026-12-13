@@ -17,7 +17,7 @@ struct CodaPluginsWidgetBundle: WidgetBundle {
 
 struct CodaPluginsLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
-        ActivityConfiguration(for: CodaPluginsActivityAttributes.self) { context in
+        ActivityConfiguration(for: CodaPluginsActivityAttributesV2.self) { context in
             LockScreenCard(state: context.state)
                 .widgetURL(codaOpenURL)
                 .activityBackgroundTint(Color.white.opacity(0.10))
@@ -69,7 +69,7 @@ struct CodaPluginsLiveActivityWidget: Widget {
 }
 
 private struct LockScreenCard: View {
-    let state: CodaPluginsActivityAttributes.ContentState
+    let state: CodaPluginsActivityAttributesV2.ContentState
 
     var body: some View {
         HStack(spacing: 10) {

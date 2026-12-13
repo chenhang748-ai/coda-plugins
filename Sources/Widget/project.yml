@@ -17,8 +17,8 @@ targets:
       base:
         PRODUCT_NAME: CodaPluginsLiveActivity
         # 必须和宿主 dylib 的 -module-name 一致，ActivityKit 才认得出同一个 Attributes。
-        PRODUCT_MODULE_NAME: CodaPluginsLiveActivity
-        PRODUCT_BUNDLE_IDENTIFIER: wow.caicai.coda.plugins.widget
+        PRODUCT_MODULE_NAME: CodaPluginsLiveActivityV2
+        PRODUCT_BUNDLE_IDENTIFIER: wow.caicai.coda.plugins.v2widget
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGNING_ALLOWED: NO

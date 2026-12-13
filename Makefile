@@ -33,7 +33,7 @@ $(BUILD)/Bootstrap.o: Sources/LiveActivity/Bootstrap.c | $(BUILD)
 $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
                                  Sources/LiveActivity/CodaLiveActivity.swift \
                                  $(BUILD)/Bootstrap.o | $(BUILD)
-	swiftc $(SWIFTFLAGS) -module-name CodaPluginsLiveActivity -emit-library -o $@ \
+	swiftc $(SWIFTFLAGS) -module-name CodaPluginsLiveActivityV2 -emit-library -o $@ \
 		Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
 		Sources/LiveActivity/CodaLiveActivity.swift \
 		$(BUILD)/Bootstrap.o \
