@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.22";
+static NSString *const CodaShelfVersion = @"2.23";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1664,7 +1664,7 @@ static BOOL CodaShelfSetActiveHook(id self, SEL _cmd, BOOL active, NSError **err
     dispatch_once(&once, ^{ session = AVAudioSession.sharedInstance; });
     [session setCategory:AVAudioSessionCategoryPlayback
                   mode:AVAudioSessionModeDefault
-               options:AVAudioSessionCategoryOptionMixWithOthers
+               options:0
                  error:nil];
     [session setActive:YES error:nil];
 }
@@ -1731,7 +1731,6 @@ static BOOL CodaShelfSetActiveHook(id self, SEL _cmd, BOOL active, NSError **err
         method_setImplementation(setActive, (IMP)CodaShelfSetActiveHook);
     }
 
-    [self activatePlaybackSession];
     NSLog(@"[CodaShelf] 息屏播放守护已安装");
 }
 
