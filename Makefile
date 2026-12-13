@@ -48,21 +48,11 @@ $(BUILD)/CodaIntents.dylib: $(BUILD)/CodaIntents.o
 		-framework AppIntents -framework MediaPlayer -framework AVFoundation -framework UIKit \
 		-Xlinker -install_name -Xlinker @rpath/CodaIntents.dylib
 
-# 用 Xcode 的 appintentsmetadataprocessor 生成动作清单：
-# 直接手写 mangled name 不可靠（Swift 的编码随编译上下文变化），
-# 所以让 Xcode 编一个只含同一份源码的壳 App，取它产出的 Metadata.appintents。
+# 元数据：直接用 0.1.6/official-live 那份（Xcode 26.3 产出，含 supportedModes 字段）。
+# 之前用 Xcode 16.4 壳 App 现生成的那份缺 supportedModes，iOS 17+ 会把动作过滤掉。
 metadata:
-	cd Sources/Intents && xcodegen generate
-	xcodebuild -project Sources/Intents/CodaIntentsStub.xcodeproj \
-		-scheme CodaIntentsStub \
-		-configuration Release \
-		-sdk iphoneos \
-		-derivedDataPath $(BUILD)/DerivedIntents \
-		CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-		build
 	rm -rf $(BUILD)/Metadata.appintents
-	cp -R $(BUILD)/DerivedIntents/Build/Products/Release-iphoneos/CodaIOS.app/Metadata.appintents $(BUILD)/
-
+	cp -R Resources/Metadata.appintents $(BUILD)/
 widget:
 	cd Sources/Widget && xcodegen generate
 	xcodebuild -project Sources/Widget/CodaPluginsWidget.xcodeproj \
