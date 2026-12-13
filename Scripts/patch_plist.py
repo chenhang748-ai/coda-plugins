@@ -2,15 +2,15 @@
 """给 Coda 的 Info.plist 补上实时活动与深链需要的键。
 
 - NSSupportsLiveActivities / NSSupportsLiveActivitiesFrequentUpdates
-- CFBundleURLTypes 里追加 coda 与 coda-plugins
-  coda 是为了兼容歌词插件等已有逻辑；coda-plugins 是本插件合集专用的
-  唯一 scheme，机器上同时装了别的 Coda 副本时不会串到别的 App。
+- CFBundleURLTypes 里追加 coda、coda-plugins 与 coda-plugins-x
+  coda 是为了兼容歌词插件等已有逻辑；coda-plugins 是上一版用的；
+  coda-plugins-x 是本版专用，机器上装着旧版本 Coda 时不会串到旧包。
 """
 
 import plistlib
 import sys
 
-SCHEMES = ("coda", "coda-plugins")
+SCHEMES = ("coda", "coda-plugins", "coda-plugins-x")
 
 
 def patch(path: str) -> None:

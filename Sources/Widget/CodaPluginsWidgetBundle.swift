@@ -2,11 +2,11 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-// 深链用本插件合集专用的 scheme（coda-plugins），而不用 coda。
-// 机器上同时装着别的 Coda 副本（v1.5、beta 版、签名改过 Bundle ID 的包）时，
-// 它们也注册了 coda，点实时活动会被 LaunchServices 判给其中某一个，
-// 结果就跳到别的 App。coda-plugins 只有我们这个包装了，解析必然是这里。
-private let codaOpenURL = URL(string: "coda-plugins://open")
+// 深链用本插件合集专用的 scheme（coda-plugins-x），而不用 coda / coda-plugins。
+// 机器上同时装着别的 Coda 副本（v1.5、beta 版、签名改过 Bundle ID 的包、之前的 v4）
+// 时，它们也注册了 coda 或 coda-plugins，点实时活动会被 LaunchServices 判给其中某一个，
+// 结果就跳到别的 App。coda-plugins-x 只有这一版包装了，解析必然是这里。
+private let codaOpenURL = URL(string: "coda-plugins-x://open")
 
 @main
 struct CodaPluginsWidgetBundle: WidgetBundle {

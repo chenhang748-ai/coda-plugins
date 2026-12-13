@@ -5,8 +5,10 @@
 //  几个踩过的坑，写在这里免得再犯：
 //    1. Coda 的设置页是 SwiftUI NavigationStack，宿主 _UIHostingController 的
 //       navigationController 是 nil，必须直接在窗口层级里找 UINavigationBar；
-//    2. CodaTweak / 歌词增强 的入口按钮外面还套了一层「胶囊」容器视图，
-//       只把里面的 UIButton 拿掉，胶囊背景还在，所以必须连容器一起移除；
+//    2. CodaTweak / 歌词增强 的入口按钮外面还套了一层「胶囊」容器视图。不能真的把它
+//       移出层级：它们的按钮点击后会 present / push 自己的设置页，视图一旦离开窗口，
+//       按钮的 window 变成 nil，present 直接静默失败（v4 点列表没反应就是这个原因）。
+//       正确做法是把胶囊 alpha 置 0，位置留着，我们的按钮正好盖在上面；
 //    3. 我们的按钮不能塞进它们的容器里（坐标空间是容器的，位置会跑到标题下面），
 //       要挂在导航栏的父视图上，并用导航栏坐标换算；
 //    4. 点列表里的第三方插件，直接实例化它们自己的设置页类最稳
@@ -93,13 +95,19 @@ static UINavigationBar *CodaHubFindNavBar(void) {
     return any;
 }
 
-static void CodaHubCollectButtons(UIView *view, NSMutableArray<UIButton *> *result, NSInteger depth) {
+static void CodaHubCollectEntryViews(UIView *view, NSMutableArray<UIView *> *result, NSInteger depth) {
     if (!view || depth > 20) return;
     if ([view isKindOfClass:UIButton.class]) {
-        [result addObject:(UIButton *)view];
+        [result addObject:view];
+        // 按钮内部的 titleLabel 不用再收一遍
+        return;
+    }
+    if ([view isKindOfClass:UILabel.class]) {
+        [result addObject:view];
+        return;
     }
     for (UIView *subview in view.subviews) {
-        CodaHubCollectButtons(subview, result, depth + 1);
+        CodaHubCollectEntryViews(subview, result, depth + 1);
     }
 }
 
@@ -109,6 +117,23 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
     if (text.length == 0) text = button.currentTitle;
     if (text.length == 0) text = button.titleLabel.text;
     return text ?: @"";
+}
+
+/// 按类名后缀找类：Swift 类在 ObjC 运行时里带模块前缀（Module.Class），
+/// 纯 ObjC 类就是裸类名，两种都兼容。
+static Class CodaHubClassWithSuffix(NSString *suffix) {
+    Class direct = NSClassFromString(suffix);
+    if (direct) return direct;
+
+    unsigned int count = 0;
+    Class *classes = objc_copyClassList(&count);
+    Class found = Nil;
+    for (unsigned int index = 0; index < count && !found; index++) {
+        NSString *name = NSStringFromClass(classes[index]);
+        if ([name hasSuffix:suffix]) found = classes[index];
+    }
+    free(classes);
+    return found;
 }
 
 #pragma mark - 列表行
@@ -143,7 +168,7 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
 @interface CodaPluginHub : NSObject
 @property (nonatomic, strong) UIButton *entryButton;
 @property (nonatomic, strong) NSTimer *timer;
-@property (nonatomic, strong) NSMutableDictionary<NSString *, UIButton *> *foreignButtons;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, UIView *> *foreignButtons;
 @property (nonatomic, assign) BOOL lastWasSettings;
 @property (nonatomic, assign) NSTimeInterval lastSettingsAt;
 @property (nonatomic, assign) CGRect lastPillRectInBar;
@@ -340,7 +365,7 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
 
 - (UIViewController *)settingsControllerForForeign:(NSString *)key {
     NSString *className = [key containsString:@"歌词"] ? @"LRCPluginSettingsVC" : @"CodaPluginSettingsViewController";
-    Class cls = NSClassFromString(className);
+    Class cls = CodaHubClassWithSuffix(className);
     if (!cls) {
         NSLog(@"[CodaPlugins/Hub] 找不到类 %@", className);
         return nil;
@@ -359,10 +384,10 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
 }
 
 - (BOOL)fireForeignButton:(NSString *)key {
-    UIButton *button = self.foreignButtons[key];
-    if (!button) return NO;
+    UIView *view = self.foreignButtons[key];
+    if (![view isKindOfClass:UIControl.class]) return NO;
     @try {
-        [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+        [(UIControl *)view sendActionsForControlEvents:UIControlEventTouchUpInside];
         return YES;
     } @catch (__unused NSException *exception) {
         return NO;
@@ -388,41 +413,50 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
     NSString *currentTitle = bar ? (bar.topItem.title ?: @"") : @"";
     NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
 
-    // 收集并移除第三方插件塞进来的入口：连外层胶囊容器一起移除，
-    // 只 remove 按钮的话白色胶囊底还留在那里，截图里就是两个空壳。
-    NSMutableArray<UIButton *> *all = [NSMutableArray array];
-    CodaHubCollectButtons(window, all, 0);
+    // 第三方插件塞进来的入口：连外层胶囊一起「透明化」而不是移出层级，
+    // 位置留在原处，我们的统一按钮直接盖上去。
+    NSMutableArray<UIView *> *all = [NSMutableArray array];
+    CodaHubCollectEntryViews(window, all, 0);
 
     BOOL sawForeign = NO;
+    CGFloat pillMinX = CGFLOAT_MAX;
     CGRect pillRectInBar = CGRectMake(0, 0, 0, 0);
     BOOL hasPillRect = NO;
 
-    for (UIButton *button in all) {
+    for (UIView *button in all) {
         if (button.tag == CodaHubButtonTag) continue;
-        NSString *text = CodaHubButtonTitle(button);
+        NSString *text = nil;
+        if ([button isKindOfClass:UIButton.class]) {
+            text = CodaHubButtonTitle((UIButton *)button);
+        } else if ([button isKindOfClass:UILabel.class]) {
+            text = ((UILabel *)button).text;
+        }
         if (text.length == 0) continue;
         BOOL isPlugin = [text containsString:@"插件"];
         BOOL isLyrics = [text containsString:@"歌词"];
         if (!isPlugin && !isLyrics) continue;
 
-        sawForeign = YES;
-        self.foreignButtons[isLyrics ? @"歌词增强" : @"CodaTweak"] = button;
-
         UIView *pill = button.superview;
         BOOL pillLooksLikeCapsule = pill && pill != window &&
             pill.bounds.size.height <= 80 && pill.bounds.size.width <= 260;
-        if (pillLooksLikeCapsule) {
-            if (!hasPillRect && bar) {
-                CGRect rect = [bar convertRect:pill.bounds fromView:pill];
-                if (rect.size.width > 0) {
-                    pillRectInBar = rect;
-                    hasPillRect = YES;
-                }
-            }
-            [pill removeFromSuperview];
-        } else {
-            [button removeFromSuperview];
+        UIView *target = pillLooksLikeCapsule ? pill : button;
+
+        if (!bar || !target.window || !CGRectIntersectsRect([bar convertRect:target.bounds fromView:target], bar.bounds)) {
+            continue; // 页面上看不见的残留视图，不用管
         }
+
+        sawForeign = YES;
+        self.foreignButtons[isLyrics ? @"歌词增强" : @"CodaTweak"] = button;
+
+        CGRect rect = [bar convertRect:target.bounds fromView:target];
+        if (rect.size.width > 0 && CGRectGetMinX(rect) < pillMinX) {
+            pillMinX = CGRectGetMinX(rect);
+            pillRectInBar = rect;
+            hasPillRect = YES;
+        }
+
+        target.alpha = 0.0;
+        target.userInteractionEnabled = NO;
     }
 
     if (hasPillRect) {
