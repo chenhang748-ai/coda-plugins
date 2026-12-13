@@ -23,10 +23,12 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <dlfcn.h>
+#import <AVFoundation/AVFoundation.h>
+#import <MediaPlayer/MediaPlayer.h>
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.17";
+static NSString *const CodaShelfVersion = @"2.18";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -356,9 +358,12 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 @property (nonatomic, assign) BOOL fxButtonHidden;
 @property (nonatomic, assign) BOOL nativeHidden;
 @property (nonatomic, assign) BOOL preferencesLoaded;
+@property (nonatomic, assign) BOOL audioGuardInstalled;
 + (instancetype)sharedShelf;
 - (void)start;
 - (void)applyVisualPreferences;
+- (void)activatePlaybackSession;
+- (void)installAudioGuard;
 - (NSArray<NSString *> *)installedPlugins;
 - (NSArray *)pluginMetas;
 - (UIViewController *)settingsControllerForPlugin:(NSString *)key;
@@ -1687,6 +1692,137 @@ static BOOL CodaShelfViewInsideFXPanel(UIView *view) {
     }
 }
 
+#pragma mark 息屏播放守护
+
+/// 息屏（App 进后台）那一刻，Coda 会自己 pause 一次，歌就停了。
+/// 这里在「刚进后台的几秒内、且当时确实在放」这个窗口里把 pause 拦下来，
+/// 同时保证 AVAudioSession 一直是 playback 且 active，锁屏后继续放。
+static BOOL CodaShelfAppBackgrounded = NO;
+static CFTimeInterval CodaShelfBackgroundedAt = 0;
+static char CodaShelfPauseMapKey;
+static BOOL (*CodaShelfOriginalSetActive)(id, SEL, BOOL, NSError **) = NULL;
+
+static BOOL CodaShelfPlayingNow(void) {
+    NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
+    NSNumber *rate = info[MPNowPlayingInfoPropertyPlaybackRate];
+    if (rate) return rate.doubleValue > 0.01;
+    NSNumber *duration = info[MPNowPlayingInfoCenterPropertyPlaybackDuration];
+    return duration.doubleValue > 0;
+}
+
+static BOOL CodaShelfShouldHoldPause(void) {
+    if (!CodaShelfAppBackgrounded) return NO;
+    if (CACurrentMediaTime() - CodaShelfBackgroundedAt > 6.0) return NO;
+    return YES;
+}
+
+static IMP CodaShelfOriginalPauseIMP(id target, SEL sel) {
+    Class cls = object_getClass(target);
+    while (cls) {
+        NSDictionary *map = objc_getAssociatedObject(cls, &CodaShelfPauseMapKey);
+        NSValue *boxed = map[NSStringFromSelector(sel)];
+        if (boxed) return boxed.pointerValue;
+        cls = class_getSuperclass(cls);
+    }
+    return NULL;
+}
+
+static void CodaShelfPauseHook(id self, SEL _cmd) {
+    if (CodaShelfShouldHoldPause() && CodaShelfBool(@"KeepPlayingWhenLocked", YES)) {
+        NSLog(@"[CodaShelf] 息屏时拦下一次 pause：%@", NSStringFromClass(object_getClass(self)));
+        [[CodaShelf sharedShelf] activatePlaybackSession];
+        return;
+    }
+    IMP original = CodaShelfOriginalPauseIMP(self, _cmd);
+    if (original) ((void (*)(id, SEL))original)(self, _cmd);
+}
+
+static BOOL CodaShelfSetActiveHook(id self, SEL _cmd, BOOL active, NSError **error) {
+    if (!active && CodaShelfShouldHoldPause() && CodaShelfBool(@"KeepPlayingWhenLocked", YES)) {
+        NSLog(@"[CodaShelf] 息屏时拦下一次 setActive:NO");
+        active = YES;
+    }
+    if (CodaShelfOriginalSetActive) return CodaShelfOriginalSetActive(self, _cmd, active, error);
+    return YES;
+}
+
+- (void)activatePlaybackSession {
+    static AVAudioSession *session = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ session = AVAudioSession.sharedInstance; });
+    [session setCategory:AVAudioSessionCategoryPlayback
+                  mode:AVAudioSessionModeDefault
+               options:AVAudioSessionCategoryOptionMixWithOthers
+                 error:nil];
+    [session setActive:YES error:nil];
+}
+
+- (void)installAudioGuard {
+    if (self.audioGuardInstalled) return;
+    self.audioGuardInstalled = YES;
+
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    __weak typeof(self) weakSelf = self;
+    [center addObserverForName:UIApplicationDidEnterBackgroundNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(__unused NSNotification *note) {
+        CodaShelfAppBackgrounded = YES;
+        CodaShelfBackgroundedAt = CACurrentMediaTime();
+        [weakSelf activatePlaybackSession];
+    }];
+    [center addObserverForName:UIApplicationWillEnterForegroundNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(__unused NSNotification *note) {
+        CodaShelfAppBackgrounded = NO;
+    }];
+    [center addObserverForName:UIApplicationDidBecomeActiveNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(__unused NSNotification *note) {
+        CodaShelfAppBackgrounded = NO;
+        [weakSelf activatePlaybackSession];
+    }];
+    [center addObserverForName:AVAudioSessionInterruptionNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(__unused NSNotification *note) {
+        [weakSelf activatePlaybackSession];
+    }];
+
+    // 把播放器里的 pause 换成可拦截的版本。
+    unsigned int count = 0;
+    Class *classes = objc_copyClassList(&count);
+    for (unsigned int index = 0; index < count; index++) {
+        Class cls = classes[index];
+        NSString *name = NSStringFromClass(cls);
+        if (![name containsString:@"Player"] && ![name containsString:@"Playback"]) continue;
+        if (![cls instancesRespondToSelector:@selector(pause)]) continue;
+        Method method = class_getInstanceMethod(cls, @selector(pause));
+        if (!method) continue;
+        NSMutableDictionary *map = objc_getAssociatedObject(cls, &CodaShelfPauseMapKey);
+        if (!map) {
+            map = [NSMutableDictionary dictionary];
+            objc_setAssociatedObject(cls, &CodaShelfPauseMapKey, map, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        map[NSStringFromSelector(@selector(pause))] = [NSValue valueWithPointer:method_getImplementation(method)];
+        method_setImplementation(method, (IMP)CodaShelfPauseHook);
+    }
+    free(classes);
+
+    // Coda 有可能是直接给音频会话 setActive:NO 停掉的。
+    Class sessionClass = NSClassFromString(@"AVAudioSession");
+    Method setActive = class_getInstanceMethod(sessionClass, @selector(setActive:error:));
+    if (setActive && !CodaShelfOriginalSetActive) {
+        CodaShelfOriginalSetActive = (BOOL (*)(id, SEL, BOOL, NSError **))method_getImplementation(setActive);
+        method_setImplementation(setActive, (IMP)CodaShelfSetActiveHook);
+    }
+
+    [self activatePlaybackSession];
+    NSLog(@"[CodaShelf] 息屏播放守护已安装");
+}
+
 #pragma mark 打开收纳
 
 - (void)openShelfItem:(__unused UIBarButtonItem *)sender {
@@ -1714,6 +1850,7 @@ static BOOL CodaShelfViewInsideFXPanel(UIView *view) {
     }];
     self.timer = timer;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+    [self installAudioGuard];
     NSLog(@"[CodaShelf] 已加载 v%@", CodaShelfVersion);
 }
 
