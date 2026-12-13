@@ -33,56 +33,18 @@ jobs:
           fi
           tail -n 40 build.log
 
-      - name: 探测 AppIntents 元数据生成
+      - name: 校验意图元数据
         run: |
-          echo "=== const values 相关编译选项 ==="
-          swiftc -frontend -help-hidden 2>&1 | grep -i "const-value" || true
-          TOOLCHAIN="$(xcode-select -p)"
-          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-          mkdir -p build/apx
-          echo "$PWD/Sources/Intents/CodaIntents.swift" > build/apx/sources.txt
-          : > build/apx/metadata.txt
-
-          echo "=== 带 const values 编译（-c）==="
-          swiftc -target arm64-apple-ios16.2 -sdk "$SDK" -O -swift-version 5 \
-            -module-name CodaIOS -c Sources/Intents/CodaIntents.swift \
-            -o build/apx/CodaIntents.o \
-            -Xfrontend -emit-const-values-path -Xfrontend "$PWD/build/apx/CodaIntents.constvalues" \
-            -framework AppIntents -framework MediaPlayer -framework AVFoundation -framework UIKit \
-            2>&1 | tail -n 10 || true
-          swiftc -target arm64-apple-ios16.2 -sdk "$SDK" -emit-library -o build/CodaIntents2.dylib \
-            build/apx/CodaIntents.o -framework AppIntents -framework MediaPlayer -framework AVFoundation -framework UIKit \
-            -Xlinker -install_name -Xlinker @rpath/CodaIntents.dylib 2>&1 | tail -n 5 || true
-          ls -la build/apx/ 2>/dev/null || true
-          echo "--- 全盘找 constvalues ---"
-          find build -name "*constvalues*" 2>/dev/null || true
-          echo "--- const values 内容 ---"
-          head -c 800 build/apx/CodaIntents.constvalues 2>/dev/null || echo "(没有生成)"
-          echo "$PWD/build/apx/CodaIntents.constvalues" > build/apx/const-vals.txt
-
-          echo "=== 再跑一次处理器 ==="
-          xcrun appintentsmetadataprocessor \
-            --toolchain-dir "$TOOLCHAIN" \
-            --module-name CodaIOS \
-            --sdk-root "$SDK" \
-            --xcode-version "$(xcodebuild -version | tail -n 1 | sed 's/Build version //')" \
-            --platform-family iOS \
-            --deployment-target 16.2 \
-            --bundle-identifier wow.caicai.coda \
-            --output build/gen-metadata \
-            --target-triple arm64-apple-ios16.2 \
-            --source-file-list build/apx/sources.txt \
-            --swift-const-vals-list build/apx/const-vals.txt \
-            --metadata-file-list build/apx/metadata.txt \
-            --binary-file build/CodaIntents2.dylib \
-            --compile-time-extraction \
-            --deployment-aware-processing \
-            --force \
-            2>&1 | tail -n 20 || true
-          echo "=== 结果 ==="
-          ls -la build/gen-metadata 2>/dev/null || echo "没有产物"
-          python3 -c "import json;m=json.load(open('build/gen-metadata/extract.actionsdata'));print({k:v['mangledTypeName'] for k,v in m['actions'].items()})" 2>/dev/null || echo "(无 extract.actionsdata)"
-
+          echo "--- .o 里的意图类型符号"
+          nm build/CodaIntents.o | grep -E 'IntentV|AppShortcutsV' | head -n 10
+          echo "--- extract.actionsdata 里的 mangled name"
+          python3 - <<'PY'
+          import json
+          meta = json.load(open("build/Metadata.appintents/extract.actionsdata"))
+          for key, entry in meta["actions"].items():
+              print(key, "->", entry["mangledTypeName"])
+          print("shortcut provider ->", meta["autoShortcutProviderMangledName"])
+          PY
       - name: 校验产物
         run: |
           file build/CodaAutoPlay.dylib

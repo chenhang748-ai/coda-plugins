@@ -35,10 +35,18 @@ $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttribu
 		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
 
 intents: $(BUILD)/CodaIntents.dylib
+	python3 Scripts/gen_intents_metadata.py $(BUILD)/CodaIntents.o \
+		Resources/Metadata.appintents $(BUILD)/Metadata.appintents
 
-$(BUILD)/CodaIntents.dylib: Sources/Intents/CodaIntents.swift | $(BUILD)
-	swiftc $(SWIFTFLAGS) -module-name CodaIOS -emit-library -o $@ \
+# 先编成 .o 再链接：可重定位文件里保留了私有符号，
+# nm 能读到 Swift 真实的 mangled name（链接后的 dylib 会被 strip 掉）。
+$(BUILD)/CodaIntents.o: Sources/Intents/CodaIntents.swift | $(BUILD)
+	swiftc $(SWIFTFLAGS) -module-name CodaIOS -parse-as-library -c -o $@ \
 		Sources/Intents/CodaIntents.swift \
+		-framework AppIntents -framework MediaPlayer -framework AVFoundation -framework UIKit
+
+$(BUILD)/CodaIntents.dylib: $(BUILD)/CodaIntents.o
+	swiftc $(SWIFTFLAGS) -emit-library -o $@ $(BUILD)/CodaIntents.o \
 		-framework AppIntents -framework MediaPlayer -framework AVFoundation -framework UIKit \
 		-Xlinker -install_name -Xlinker @rpath/CodaIntents.dylib
 
