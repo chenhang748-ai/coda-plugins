@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
@@ -36,6 +39,16 @@ jobs:
           file build/CodaLiveActivity.dylib
           /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' \
             build/CodaPluginsLiveActivity.appex/Info.plist
+
+      - name: 记录失败日志
+        if: failure()
+        run: |
+          cp build.log ci-build.log || true
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add ci-build.log
+          git commit -m "ci: 构建日志 [skip ci]" || true
+          git push || true
 
       - uses: actions/upload-artifact@v4
         with:
