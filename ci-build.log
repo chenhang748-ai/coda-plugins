@@ -15,46 +15,22 @@ clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_16.4.app/Content
 		-framework Foundation -framework UIKit \
 		-install_name @rpath/CodaPluginHub.dylib \
 		-o /Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginHub.dylib Sources/Hub/CodaPluginHub.m
-Sources/Hub/CodaPluginHub.m:57:62: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-   57 |     for (UIWindow *window in UIApplication.sharedApplication.windows) {
-      |                                                              ^
+Sources/Hub/CodaPluginHub.m:63:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
+   63 |     for (UIWindow *window in app.windows) {
+      |                                  ^
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
   109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
       |                                                              ^
-Sources/Hub/CodaPluginHub.m:68:44: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-   68 |     return UIApplication.sharedApplication.windows.firstObject;
-      |                                            ^
+Sources/Hub/CodaPluginHub.m:66:16: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
+   66 |     return app.windows.firstObject;
+      |                ^
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
   109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
       |                                                              ^
-Sources/Hub/CodaPluginHub.m:169:29: error: use of undeclared identifier 'CodaPluginHub'
-  169 |     for (NSString *name in [CodaPluginHub sharedHub].foreignEntryNames) {
-      |                             ^
-Sources/Hub/CodaPluginHub.m:170:29: error: use of undeclared identifier 'CodaPluginHub'
-  170 |         UIButton *button = [CodaPluginHub sharedHub].foreignEntries[name];
-      |                             ^
-Sources/Hub/CodaPluginHub.m:229:9: error: call to undeclared function 'objc_setAssociatedObject'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
-  229 |         objc_setAssociatedObject(toggle, @selector(tag), row.prefKey, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-      |         ^
-Sources/Hub/CodaPluginHub.m:229:9: note: did you mean 'objc_retainedObject'?
-/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/usr/include/objc/objc.h:227:26: note: 'objc_retainedObject' declared here
-  227 | OBJC_EXPORT id _Nullable objc_retainedObject(objc_objectptr_t _Nullable obj)
-      |                          ^
-Sources/Hub/CodaPluginHub.m:229:71: error: use of undeclared identifier 'OBJC_ASSOCIATION_RETAIN_NONATOMIC'
-  229 |         objc_setAssociatedObject(toggle, @selector(tag), row.prefKey, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-      |                                                                       ^
-Sources/Hub/CodaPluginHub.m:240:21: error: call to undeclared function 'objc_getAssociatedObject'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
-  240 |     NSString *key = objc_getAssociatedObject(sender, @selector(tag));
-      |                     ^
-Sources/Hub/CodaPluginHub.m:240:21: note: did you mean 'objc_retainedObject'?
-/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/usr/include/objc/objc.h:227:26: note: 'objc_retainedObject' declared here
-  227 | OBJC_EXPORT id _Nullable objc_retainedObject(objc_objectptr_t _Nullable obj)
-      |                          ^
-Sources/Hub/CodaPluginHub.m:240:21: error: implicit conversion of 'int' to 'NSString *' is disallowed with ARC
-  240 |     NSString *key = objc_getAssociatedObject(sender, @selector(tag));
-      |                     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Sources/Hub/CodaPluginHub.m:240:15: error: incompatible integer to pointer conversion initializing 'NSString *__strong' with an expression of type 'int' [-Wint-conversion]
-  240 |     NSString *key = objc_getAssociatedObject(sender, @selector(tag));
-      |               ^     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-2 warnings and 7 errors generated.
+2 warnings generated.
+Undefined symbols for architecture arm64:
+  "_CACurrentMediaTime", referenced from:
+      -[CodaPluginHub tick] in CodaPluginHub-c85bf5.o
+ld: symbol(s) not found for architecture arm64
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
 make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginHub.dylib] Error 1
