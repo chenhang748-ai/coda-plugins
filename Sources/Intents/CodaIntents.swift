@@ -88,41 +88,49 @@ final class MediaRemoteBridge {
 
 // MARK: - 三个意图
 
-struct CodaPlayIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "播放"
-    static let description = IntentDescription("继续播放 Coda 里当前这首歌。")
-    static let openAppWhenRun: Bool = false
+public struct CodaPlayIntent: AudioPlaybackIntent {
+    public init() {}
 
-    func perform() async throws -> some IntentResult {
+    public static let title: LocalizedStringResource = "播放"
+    public static let description = IntentDescription("继续播放 Coda 里当前这首歌。")
+    public static let openAppWhenRun: Bool = false
+
+    public func perform() async throws -> some IntentResult {
         await MediaRemoteBridge.shared.drive(.play, expectingPlaying: true)
         return .result()
     }
 }
 
-struct CodaPauseIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "暂停"
-    static let description = IntentDescription("暂停 Coda 正在播放的歌。")
-    static let openAppWhenRun: Bool = false
+public struct CodaPauseIntent: AudioPlaybackIntent {
+    public init() {}
 
-    func perform() async throws -> some IntentResult {
+    public static let title: LocalizedStringResource = "暂停"
+    public static let description = IntentDescription("暂停 Coda 正在播放的歌。")
+    public static let openAppWhenRun: Bool = false
+
+    public func perform() async throws -> some IntentResult {
         await MediaRemoteBridge.shared.drive(.pause, expectingPlaying: false)
         return .result()
     }
 }
 
-struct CodaPlayPauseIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "播放/暂停"
-    static let description = IntentDescription("在 Coda 里切换播放与暂停。")
-    static let openAppWhenRun: Bool = false
+public struct CodaPlayPauseIntent: AudioPlaybackIntent {
+    public init() {}
 
-    func perform() async throws -> some IntentResult {
+    public static let title: LocalizedStringResource = "播放/暂停"
+    public static let description = IntentDescription("在 Coda 里切换播放与暂停。")
+    public static let openAppWhenRun: Bool = false
+
+    public func perform() async throws -> some IntentResult {
         await MediaRemoteBridge.shared.drive(.togglePlayPause, expectingPlaying: nil)
         return .result()
     }
 }
 
-struct CodaAppShortcuts: AppShortcutsProvider {
-    static var appShortcuts: [AppShortcut] {
+public struct CodaAppShortcuts: AppShortcutsProvider {
+    public init() {}
+
+    public static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: CodaPlayIntent(), phrases: ["用 \(.applicationName) 播放"],
                     shortTitle: "播放", systemImageName: "play.fill")
         AppShortcut(intent: CodaPauseIntent(), phrases: ["用 \(.applicationName) 暂停"],
