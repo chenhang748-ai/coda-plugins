@@ -1,18 +1,19 @@
 # Coda 插件合集
 
-给 [Coda](https://github.com/Wow-CaiCai/Coda)（iOS / iPadOS 原生音乐客户端）补上收纳入口、车机自动播放、灵动岛实时活动、快捷指令动作，并把两个社区插件收进同一个入口里。全部以 `dylib`（+ WidgetKit `appex`）注入官方包，不重编 App。
+给 [Coda](https://github.com/Wow-CaiCai/Coda)（iOS / iPadOS 原生音乐客户端）补上收纳入口、车机自动播放、灵动岛实时活动、快捷指令动作，并把三个社区插件收进同一个入口里。全部以 `dylib`（+ WidgetKit `appex`）注入官方包，不重编 App。
 
-目标版本：官方 Coda 0.1.6 / 0.1.7（bundle id `wow.caicai.coda`，iOS 16.2+）。
+目标版本：官方 Coda 0.1.6 / 0.1.7-beta1（bundle id `wow.caicai.coda`，iOS 16.2+）。
 
 ## 收录清单
 
 | 插件 | 版本 | 形态 | 作用 | 来源 |
 | --- | --- | --- | --- | --- |
-| **插件收纳** | v2.10 | `CodaPluginShelf.dylib` | 设置页统一入口 + 插件列表 + 联网检测更新 | 本仓库自制 |
-| **车机播放** | v2.10 | `CodaAutoPlay.dylib` + `CodaIntents.dylib` + `Metadata.appintents` | 上车自动续播 + 播放/暂停/播放暂停三个后台动作，收纳里是一个入口、一个页面 | 源自 [xxbcf/Coda](https://github.com/xxbcf/Coda)（`official-live`） |
-| **灵动岛实时活动** | v2.10 | `CodaLiveActivity.dylib` + `CodaPluginsLiveActivity.appex` | 锁屏 / 灵动岛显示在播歌曲，点击回 App | 源自 [xxbcf/Coda](https://github.com/xxbcf/Coda)（`official-live`） |
+| **插件收纳** | v2.13 | `CodaPluginShelf.dylib` | 设置页统一入口 + 插件列表 + 联网检测更新 | 本仓库自制 |
+| **车机播放** | v2.13 | `CodaAutoPlay.dylib` + `CodaIntents.dylib` + `Metadata.appintents` | 上车自动续播 + 播放/暂停/播放暂停三个后台动作，收纳里是一个入口、一个页面 | 源自 [xxbcf/Coda](https://github.com/xxbcf/Coda)（`official-live`） |
+| **灵动岛实时活动** | v2.13 | `CodaLiveActivity.dylib` + `CodaPluginsLiveActivity.appex` | 锁屏 / 灵动岛显示在播歌曲，点击回 App | 源自 [xxbcf/Coda](https://github.com/xxbcf/Coda)（`official-live`） |
 | **歌词增强** | v1.51 | `CodaLyricsEnhance.dylib` | 锁屏与播放页歌词、歌词入口 | [GJY1026/coda-lyrics](https://github.com/GJY1026/coda-lyrics) |
 | **CodaTweak** | v1.29 | `CodaTweak.dylib` | 播放页与设置页的一批界面增强 | [meizijiu-18/CodaTweak](https://github.com/meizijiu-18/CodaTweak) |
+| **音效增强** | v1.0.0 | `CodaAudioFX.dylib` | 十段均衡、七组预设、低音增强与悬浮 FX 面板 | [kang12138250-byte/CodaAudioFX](https://github.com/kang12138250-byte/CodaAudioFX) |
 
 ---
 
@@ -22,7 +23,7 @@
 
 - 每行第一行是「名称 + 版本」，第二行是该插件的说明；点击进入对应页面，内置插件各有独立设置页。
 - 「检测更新」按每个插件自己的 GitHub 仓库做联网对比，结果是列表页：每行显示「当前 vX · 最新 vY · 可更新 / 已最新」，可更新的行标红、带箭头，点一下跳到该插件的 `releases/latest`。
-- 页面底部居中两行：`插件收纳 v2.10` 与 `github.com/lanrenwanji/coda-plugins`，仓库那行可点。
+- 页面底部居中两行：`插件收纳 v2.13` 与 `github.com/lanrenwanji/coda-plugins`，仓库那行可点。
 - 第三方插件页左上角统一换成文字「返回」。
 
 源码：`Sources/Shelf/CodaPluginShelf.m`。入口标识与清理逻辑：收纳会把歌词增强 / CodaTweak 自绘的入口胶囊（tag `0x2329` / `9001–9004`）以及系统 `leftBarButtonItem` 上的「歌词显示」「x插件」全部拦掉，只留这一颗「插件」按钮，避免设置页左上并排三个胶囊。
@@ -60,6 +61,7 @@
 | --- | --- | --- | --- |
 | 歌词增强 | v1.51 | [GJY1026/coda-lyrics](https://github.com/GJY1026/coda-lyrics) | 锁屏歌词、播放页歌词、可开关的「歌词显示」入口 |
 | CodaTweak | v1.29 | [meizijiu-18/CodaTweak](https://github.com/meizijiu-18/CodaTweak) | 播放页 / 设置页界面增强，自带「x插件」设置页 |
+| 音效增强 | v1.0.0 | [kang12138250-byte/CodaAudioFX](https://github.com/kang12138250-byte/CodaAudioFX) | 十段均衡 / 七组预设 / 低音增强 / 悬浮 FX 面板，fishhook 拦 AudioUnit 做实时 DSP |
 
 这两个插件在本仓库只做**收录与入口整合**：二进制直接取各自仓库的最新 release，源码与著作权属于原作者，问题请到对应仓库反馈。收纳页的「检测更新」也各自指向它们的发布页。
 
@@ -67,7 +69,7 @@
 
 **整包（推荐）**：Releases 里的 `Coda-0.1.6-Plugins-vN.ipa` 已经注入全部 6 个 dylib + appex + 元数据，TrollStore 直接安装；AltStore / SideStore / Sideloadly 重签时注意保留 `PlugIns/` 嵌套扩展。
 
-**单插件**：Releases 里同时提供单个产物（`CodaPluginShelf.dylib`、`CodaAutoPlay.dylib`、`CodaLiveActivity.dylib`、`CodaIntents.dylib`、`CodaPluginsLiveActivity.appex`），自行用 `Scripts/inject.sh` 注入；注入 appex 时 Info.plist 要补 `NSSupportsLiveActivities` 与 `coda://` scheme。
+**单插件**：Releases 里同时提供单个产物（`CodaPluginShelf-v2.13.dylib`、`CodaAutoPlay-v1.0.dylib`、`CodaLiveActivity-v1.0.dylib`、`CodaIntents-v1.0.dylib`、`CodaPluginsLiveActivity.appex.zip`），自行用 `Scripts/inject.sh` 注入；注入 appex 时 Info.plist 要补 `NSSupportsLiveActivities` 与 `coda://` scheme。
 
 **配置**：把 `Config/CodaPlugins.plist` 放到「文件」App → 我的 iPhone → Coda，键 `AutoplayEnabled`（自动播放）、`LiveActivityEnabled`（实时活动）、`LyricsEnabled`（歌词）等，改完杀掉 App 重开生效。
 
