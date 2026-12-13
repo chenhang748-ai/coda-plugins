@@ -43,17 +43,21 @@ jobs:
           echo "$PWD/Sources/Intents/CodaIntents.swift" > build/apx/sources.txt
           : > build/apx/metadata.txt
 
-          echo "=== 带 const values 重编 dylib ==="
+          echo "=== 带 const values 编译（-c）==="
           swiftc -target arm64-apple-ios16.2 -sdk "$SDK" -O -swift-version 5 \
-            -module-name CodaIOS -emit-library -o build/CodaIntents2.dylib \
-            -Xfrontend -emit-const-values-path -Xfrontend build/apx/CodaIntents.constvalues \
-            Sources/Intents/CodaIntents.swift \
+            -module-name CodaIOS -c Sources/Intents/CodaIntents.swift \
+            -o build/apx/CodaIntents.o \
+            -Xfrontend -emit-const-values-path -Xfrontend "$PWD/build/apx/CodaIntents.constvalues" \
             -framework AppIntents -framework MediaPlayer -framework AVFoundation -framework UIKit \
-            -Xlinker -install_name -Xlinker @rpath/CodaIntents.dylib 2>&1 | tail -n 10 || true
+            2>&1 | tail -n 10 || true
+          swiftc -target arm64-apple-ios16.2 -sdk "$SDK" -emit-library -o build/CodaIntents2.dylib \
+            build/apx/CodaIntents.o -framework AppIntents -framework MediaPlayer -framework AVFoundation -framework UIKit \
+            -Xlinker -install_name -Xlinker @rpath/CodaIntents.dylib 2>&1 | tail -n 5 || true
           ls -la build/apx/ 2>/dev/null || true
+          echo "--- 全盘找 constvalues ---"
+          find build -name "*constvalues*" 2>/dev/null || true
           echo "--- const values 内容 ---"
           head -c 800 build/apx/CodaIntents.constvalues 2>/dev/null || echo "(没有生成)"
-          echo
           echo "$PWD/build/apx/CodaIntents.constvalues" > build/apx/const-vals.txt
 
           echo "=== 再跑一次处理器 ==="
