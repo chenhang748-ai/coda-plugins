@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.11";
+static NSString *const CodaShelfVersion = @"2.12";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -957,6 +957,12 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
         [targets addObject:@{@"name": @"插件收纳", @"version": CodaShelfVersion,
                              @"repo": @"lanrenwanji/coda-plugins"}];
     }
+
+    // Coda 本体也放进列表：拿 App 自己的版本号去比官方仓库的最新 release。
+    NSString *codaVersion = [[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] description];
+    if (codaVersion.length == 0) codaVersion = @"0.1.6";
+    [targets insertObject:@{@"name": @"Coda", @"version": codaVersion,
+                            @"repo": @"Wow-CaiCai/Coda"} atIndex:0];
 
     // 先把页面立起来，每行带转圈；结果回来一行就填一行，不让人对着空屏等。
     NSMutableArray<CodaShelfUpdateItem *> *items = [NSMutableArray array];
