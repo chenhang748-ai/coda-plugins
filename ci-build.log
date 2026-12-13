@@ -16,84 +16,84 @@ clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_16.4.app/Content
 		-framework AVFoundation -framework AVFAudio -framework MediaPlayer \
 		-install_name @rpath/CodaPluginShelf.dylib \
 		-o /Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginShelf.dylib Sources/Shelf/CodaPluginShelf.m
-Sources/Shelf/CodaPluginShelf.m:94:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-   94 |     for (UIWindow *window in app.windows) {
+Sources/Shelf/CodaPluginShelf.m:95:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
+   95 |     for (UIWindow *window in app.windows) {
       |                                  ^
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
   109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
       |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:97:16: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-   97 |     return app.windows.firstObject;
+Sources/Shelf/CodaPluginShelf.m:98:16: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
+   98 |     return app.windows.firstObject;
       |                ^
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
   109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
       |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:184:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-  184 |     for (UIWindow *window in app.windows) {
+Sources/Shelf/CodaPluginShelf.m:185:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
+  185 |     for (UIWindow *window in app.windows) {
       |                                  ^
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
   109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
       |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:1246:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
- 1246 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, __unused NSError *error) {
+Sources/Shelf/CodaPluginShelf.m:1247:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
+ 1247 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, __unused NSError *error) {
       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1247 |         NSString *tag = nil;
+ 1248 |         NSString *tag = nil;
       |         ~~~~~~~~~~~~~~~~~~~~
- 1248 |         NSString *path = response.URL.path ?: @"";
+ 1249 |         NSString *path = response.URL.path ?: @"";
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1249 |         NSRange marker = [path rangeOfString:@"/releases/tag/"];
+ 1250 |         NSRange marker = [path rangeOfString:@"/releases/tag/"];
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1250 |         if (marker.location != NSNotFound) {
+ 1251 |         if (marker.location != NSNotFound) {
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1251 |             tag = CodaShelfTagFromTail([path substringFromIndex:NSMaxRange(marker)]);
+ 1252 |             tag = CodaShelfTagFromTail([path substringFromIndex:NSMaxRange(marker)]);
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1252 |         }
+ 1253 |         }
       |         ~
- 1253 |         if (tag.length == 0 && data.length > 0) {
+ 1254 |         if (tag.length == 0 && data.length > 0) {
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1254 |             NSString *html = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+ 1255 |             NSString *html = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1255 |             NSRange inHTML = [html rangeOfString:@"/releases/tag/"];
+ 1256 |             NSRange inHTML = [html rangeOfString:@"/releases/tag/"];
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1256 |             if (inHTML.location != NSNotFound) {
+ 1257 |             if (inHTML.location != NSNotFound) {
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1257 |                 tag = CodaShelfTagFromTail([html substringFromIndex:NSMaxRange(inHTML)]);
+ 1258 |                 tag = CodaShelfTagFromTail([html substringFromIndex:NSMaxRange(inHTML)]);
       |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1258 |             }
+ 1259 |             }
       |             ~
- 1259 |         }
+ 1260 |         }
       |         ~
- 1260 |         if (tag.length > 0) {
+ 1261 |         if (tag.length > 0) {
       |         ~~~~~~~~~~~~~~~~~~~~~
- 1261 |             completion(tag);
+ 1262 |             completion(tag);
       |             ~~~~~~~~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:1275:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
- 1275 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+Sources/Shelf/CodaPluginShelf.m:1276:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
+ 1276 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1276 |         NSString *tag = nil;
+ 1277 |         NSString *tag = nil;
       |         ~~~~~~~~~~~~~~~~~~~~
- 1277 |         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+ 1278 |         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1278 |         if (error == nil && status < 400 && data.length > 0) {
+ 1279 |         if (error == nil && status < 400 && data.length > 0) {
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1279 |             id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+ 1280 |             id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1280 |             if ([json isKindOfClass:NSDictionary.class]) {
+ 1281 |             if ([json isKindOfClass:NSDictionary.class]) {
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1281 |                 id value = ((NSDictionary *)json)[@"tag_name"];
+ 1282 |                 id value = ((NSDictionary *)json)[@"tag_name"];
       |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1282 |                 if ([value isKindOfClass:NSString.class]) tag = value;
+ 1283 |                 if ([value isKindOfClass:NSString.class]) tag = value;
       |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1283 |             }
+ 1284 |             }
       |             ~
- 1284 |         }
+ 1285 |         }
       |         ~
- 1285 |         completion(tag);
+ 1286 |         completion(tag);
       |         ~~~~~~~~~~~~~~~~
- 1286 |     }].resume;
+ 1287 |     }].resume;
       |     ~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:1907:9: error: selector element type 'NSTimeInterval' (aka 'double') is not a valid object
- 1907 |         for (NSTimeInterval delay in @[@0.3, @1.0, @2.5, @5.0]) {
-      |         ^    ~~~~~~~~~~~~~~~~~~~~~~~
+Sources/Shelf/CodaPluginShelf.m:1956:34: error: initializer element is not a compile-time constant
+ 1956 | static CGRect CodaShelfBarRect = CGRectZero;
+      |                                  ^~~~~~~~~~
 5 warnings and 1 error generated.
 make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginShelf.dylib] Error 1
