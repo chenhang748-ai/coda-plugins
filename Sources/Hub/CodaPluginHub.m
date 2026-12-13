@@ -136,6 +136,24 @@ static Class CodaHubClassWithSuffix(NSString *suffix) {
     return found;
 }
 
+/// CodaTweak 自己有个定时器，会不停往导航栏补「插件」胶囊，补一次闪一下。
+/// 找到它的加按钮方法后直接置空，从此只有我们的统一入口。
+static void CodaHubSilenceTweakEntry(void) {
+    static BOOL silenced = NO;
+    if (silenced) return;
+
+    Class cls = CodaHubClassWithSuffix(@"CodaTweakManager");
+    SEL sel = NSSelectorFromString(@"addSettingsEntrySubviewButtonToNavBar:");
+    if (!cls || !sel) return;
+    Method method = class_getInstanceMethod(cls, sel);
+    if (!method) return;
+
+    IMP noop = imp_implementationWithBlock(^(__unused id target, __unused UIView *bar) {});
+    method_setImplementation(method, noop);
+    silenced = YES;
+    NSLog(@"[CodaPlugins/Hub] 已停用 CodaTweak 自带入口按钮");
+}
+
 #pragma mark - 列表行
 
 @interface CodaHubRow : NSObject
@@ -355,11 +373,10 @@ static Class CodaHubClassWithSuffix(NSString *suffix) {
 }
 
 - (NSArray<NSString *> *)foreignKeys {
-    NSMutableArray *keys = [NSMutableArray array];
-    for (NSString *key in self.foreignButtons.allKeys) {
-        if (self.foreignButtons[key]) [keys addObject:key];
-    }
-    [keys sortUsingSelector:@selector(localizedCompare:)];
+    // 按「类到底在不在」判断第三方插件装没装，比等它们的按钮出现在屏幕上更可靠。
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    if (CodaHubClassWithSuffix(@"LRCPluginSettingsVC")) [keys addObject:@"歌词增强"];
+    if (CodaHubClassWithSuffix(@"CodaPluginSettingsViewController")) [keys addObject:@"CodaTweak"];
     return keys;
 }
 
@@ -408,6 +425,8 @@ static Class CodaHubClassWithSuffix(NSString *suffix) {
 - (void)tick {
     UIWindow *window = CodaHubKeyWindow();
     if (!window) return;
+
+    CodaHubSilenceTweakEntry();
 
     UINavigationBar *bar = CodaHubFindNavBar();
     NSString *currentTitle = bar ? (bar.topItem.title ?: @"") : @"";

@@ -64,16 +64,13 @@ def existing_dylibs(data: bytearray, ncmds: int):
     return names
 
 
-def add_load_command(path: str, dylib: str) -> bool:
-    with open(path, "rb") as handle:
-        data = bytearray(handle.read())
-
+def add_load_command_bytes(data: bytearray, dylib: str) -> bool:
+    """就地给 data 里的 Mach-O 追加 LC_LOAD_DYLIB，已存在则返回 False。"""
     magic, _, _, _, ncmds, sizeofcmds, _, _ = struct.unpack_from("<IiiIIIII", data, 0)
     if magic != MH_MAGIC_64:
-        raise SystemExit(f"{path}: 不是 64 位 Mach-O")
+        raise SystemExit("不是 64 位 Mach-O")
 
     if dylib in existing_dylibs(data, ncmds):
-        print(f"[skip] 已存在 {dylib}")
         return False
 
     name = dylib.encode("utf-8") + b"\x00"
@@ -85,12 +82,21 @@ def add_load_command(path: str, dylib: str) -> bool:
     end = HEADER_SIZE + sizeofcmds
     limit = first_section_offset(data, ncmds)
     if end + cmdsize > limit:
-        raise SystemExit(
-            f"{path}: load commands 后面只剩 {limit - end} 字节，放不下 {cmdsize} 字节的新命令"
-        )
+        raise SystemExit(f"load commands 后面只剩 {limit - end} 字节，放不下 {cmdsize} 字节的新命令")
 
     data[end:end + cmdsize] = command
     struct.pack_into("<II", data, 16, ncmds + 1, sizeofcmds + cmdsize)
+    return True
+
+
+def add_load_command(path: str, dylib: str) -> bool:
+    with open(path, "rb") as handle:
+        data = bytearray(handle.read())
+
+    added = add_load_command_bytes(data, dylib)
+    if not added:
+        print(f"[skip] 已存在 {dylib}")
+        return False
 
     with open(path, "wb") as handle:
         handle.write(data)
