@@ -1,0 +1,50 @@
+ROOT := $(shell pwd)
+SDK ?= $(shell xcrun --sdk iphoneos --show-sdk-path)
+TARGET := arm64-apple-ios16.2
+BUILD := $(ROOT)/build
+
+CFLAGS := -target $(TARGET) -isysroot $(SDK) -fobjc-arc -O2 -Wall
+SWIFTFLAGS := -target $(TARGET) -sdk $(SDK) -O -swift-version 5
+
+.PHONY: all dylibs widget clean
+
+all: dylibs widget
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+dylibs: $(BUILD)/CodaAutoPlay.dylib $(BUILD)/CodaLiveActivity.dylib
+
+$(BUILD)/CodaAutoPlay.dylib: Sources/AutoPlay/CodaAutoPlay.m | $(BUILD)
+	clang $(CFLAGS) -dynamiclib \
+		-framework Foundation -framework UIKit -framework AVFoundation -framework MediaPlayer \
+		-install_name @rpath/CodaAutoPlay.dylib \
+		-o $@ $<
+
+$(BUILD)/Bootstrap.o: Sources/LiveActivity/Bootstrap.c | $(BUILD)
+	clang $(CFLAGS) -c -o $@ $<
+
+$(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
+                                 Sources/LiveActivity/CodaLiveActivity.swift \
+                                 $(BUILD)/Bootstrap.o | $(BUILD)
+	swiftc $(SWIFTFLAGS) -module-name CodaPluginsLiveActivity -emit-library -o $@ \
+		Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
+		Sources/LiveActivity/CodaLiveActivity.swift \
+		$(BUILD)/Bootstrap.o \
+		-framework UIKit -framework MediaPlayer -framework ActivityKit \
+		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
+
+widget:
+	cd Sources/Widget && xcodegen generate
+	xcodebuild -project Sources/Widget/CodaPluginsWidget.xcodeproj \
+		-scheme CodaPluginsLiveActivity \
+		-configuration Release \
+		-sdk iphoneos \
+		-derivedDataPath $(BUILD)/DerivedData \
+		CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+		build
+	rm -rf $(BUILD)/CodaPluginsLiveActivity.appex
+	cp -R $(BUILD)/DerivedData/Build/Products/Release-iphoneos/CodaPluginsLiveActivity.appex $(BUILD)/
+
+clean:
+	rm -rf $(BUILD) Sources/Widget/CodaPluginsWidget.xcodeproj

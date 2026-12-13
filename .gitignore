@@ -1,0 +1,5 @@
+build/
+dist/
+Sources/Widget/*.xcodeproj/
+Sources/Widget/*.xcworkspace/
+.DS_Store

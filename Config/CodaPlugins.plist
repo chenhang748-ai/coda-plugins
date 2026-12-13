@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- 放在「文件」App › 我的 iPhone › Coda › CodaPlugins.plist -->
+    <!-- 关掉自动播放：false -->
+    <key>AutoplayEnabled</key>
+    <true/>
+
+    <!-- 只有检测到车机音区（蓝牙 / CarAudio）才自动播放 -->
+    <key>USBAudioAsCar</key>
+    <false/>
+
+    <!-- 冷启动后等多久再发 play（秒），Coda 恢复队列需要一点时间 -->
+    <key>LaunchDelay</key>
+    <real>1.2</real>
+
+    <!-- 两次自动播放之间的冷却（秒），避免手动暂停后被反复拉起 -->
+    <key>Cooldown</key>
+    <real>45</real>
+
+    <!-- 后台超过这么久再回前台，也算一次「上车」 -->
+    <key>LongBackground</key>
+    <real>600</real>
+
+    <!-- 播放成功后把 App 压回后台（私有 API，默认关闭） -->
+    <key>BackgroundAfterPlay</key>
+    <false/>
+
+    <key>LiveActivityEnabled</key>
+    <true/>
+</dict>
+</plist>

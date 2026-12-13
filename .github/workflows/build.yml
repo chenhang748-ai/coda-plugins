@@ -1,0 +1,33 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 xcodegen
+        run: brew install xcodegen
+
+      - name: 编译 dylib 与 appex
+        run: make all
+
+      - name: 校验产物
+        run: |
+          file build/CodaAutoPlay.dylib
+          file build/CodaLiveActivity.dylib
+          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' \
+            build/CodaPluginsLiveActivity.appex/Info.plist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coda-plugins
+          path: |
+            build/CodaAutoPlay.dylib
+            build/CodaLiveActivity.dylib
+            build/CodaPluginsLiveActivity.appex
