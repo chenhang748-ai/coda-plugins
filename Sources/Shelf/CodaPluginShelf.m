@@ -191,6 +191,19 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
     }
 }
 
+#pragma mark - 插件收纳本体声明
+
+@interface CodaShelf : NSObject
+@property (nonatomic, strong) UIButton *entryButton;
+@property (nonatomic, strong) NSTimer *timer;
+@property (nonatomic, assign) CGRect lastPillRectInBar;
+@property (nonatomic, assign) BOOL hasPillRect;
++ (instancetype)sharedShelf;
+- (void)start;
+- (NSArray<NSString *> *)installedPlugins;
+- (UIViewController *)settingsControllerForPlugin:(NSString *)key;
+@end
+
 #pragma mark - 列表行
 
 @interface CodaShelfRow : NSObject
@@ -376,18 +389,7 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
 
 @end
 
-#pragma mark - 插件收纳本体
-
-@interface CodaShelf : NSObject
-@property (nonatomic, strong) UIButton *entryButton;
-@property (nonatomic, strong) NSTimer *timer;
-@property (nonatomic, assign) CGRect lastPillRectInBar;
-@property (nonatomic, assign) BOOL hasPillRect;
-+ (instancetype)sharedShelf;
-- (void)start;
-- (NSArray<NSString *> *)installedPlugins;
-- (UIViewController *)settingsControllerForPlugin:(NSString *)key;
-@end
+#pragma mark - 插件收纳本体实现
 
 @implementation CodaShelf
 
