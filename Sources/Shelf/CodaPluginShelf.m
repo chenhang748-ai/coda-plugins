@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.42";
+static NSString *const CodaShelfVersion = @"2.43";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -690,7 +690,7 @@ static UISwitch *CodaShelfFXSwitch(BOOL on, id target, SEL action) {
     }
 
     cell.textLabel.text = @"kang12138250-byte/CodaAudioFX";
-    cell.detailTextLabel.text = @"第三方插件 v1.0.0，通过 fishhook 拦 AudioUnit 渲染回调做实时 DSP。";
+    cell.detailTextLabel.text = @"第三方插件，通过 fishhook 拦 AudioUnit 渲染回调做实时 DSP。";
     return cell;
 }
 
@@ -986,7 +986,9 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
     NSMutableArray *plugins = [NSMutableArray array];
     for (CodaShelfPluginMeta *meta in [CodaShelf sharedShelf].pluginMetas) {
         CodaShelfRow *row = [CodaShelfRow pluginRow:meta.key];
-        row.title = [NSString stringWithFormat:@"%@  v%@", meta.name, meta.version];
+        row.title = CodaShelfVersionIsUnknown(meta.version)
+        ? [NSString stringWithFormat:@"%@  %@", meta.name, meta.version]
+        : [NSString stringWithFormat:@"%@  v%@", meta.name, meta.version];
         row.detail = meta.summary;
         [plugins addObject:row];
     }
@@ -1400,20 +1402,43 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
     return plugins;
 }
 
-/// 读歌词增强自身的版本号：上游把版本写死在源码常量（kSetVer）里、并不导出，
-/// 所以只能顺着 LRCPluginSettingsVC 找到它所在的 dylib 镜像，再在二进制里认 "vX.Y"。
-static NSString *CodaShelfLyricsVersion(void) {
-    Class cls = CodaShelfClassWithSuffix(@"LRCPluginSettingsVC");
-    if (!cls) return nil;
-    const char *image = class_getImageName(cls);
-    if (!image) return nil;
-    NSData *data = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:image]];
+#pragma mark - 插件版本一律从它自己的二进制里读
+
+/// 包里各 dylib 的实际位置：优先 Frameworks/，其次 app 根（歌词增强按上游口径放在根目录）。
+static NSData *CodaShelfBinaryData(NSString *fileName) {
+    if (fileName.length == 0) return nil;
+    NSString *bundle = [NSBundle mainBundle].bundlePath;
+    NSString *path = [[bundle stringByAppendingPathComponent:@"Frameworks"] stringByAppendingPathComponent:fileName];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+        path = [bundle stringByAppendingPathComponent:fileName];
+    }
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) return nil;
+    return [NSData dataWithContentsOfFile:path];
+}
+
+/// 取 token 之后紧跟的「数字.数字[.数字]」。CodaTweak 的二进制里就是 "CodaTweak v1.29"。
+static NSString *CodaShelfVersionAfterToken(NSData *data, NSString *token) {
+    if (data.length == 0 || token.length == 0) return nil;
+    NSRange range = [data rangeOfData:[token dataUsingEncoding:NSUTF8StringEncoding]
+                               options:0 range:NSMakeRange(0, data.length)];
+    if (range.location == NSNotFound) return nil;
+    const uint8_t *bytes = data.bytes;
+    NSUInteger n = data.length, i = range.location + range.length;
+    NSMutableString *ver = [NSMutableString string];
+    while (i < n) {
+        uint8_t c = bytes[i];
+        if ((c >= '0' && c <= '9') || c == '.') { [ver appendFormat:@"%c", c]; i++; } else break;
+    }
+    return ver.length ? ver : nil;
+}
+
+/// 歌词增强把版本写死成 "v1.76"，没有 key，只能在二进制里挑最大的 v<数字>.<数字>。
+static NSString *CodaShelfVVersion(NSData *data) {
     if (data.length == 0) return nil;
     const uint8_t *bytes = data.bytes;
-    NSUInteger count = data.length;
-    NSUInteger bestMajor = 0, bestMinor = 0;
+    NSUInteger n = data.length, bestA = 0, bestB = 0;
     BOOL found = NO;
-    for (NSUInteger i = 0; i + 4 < count; i++) {
+    for (NSUInteger i = 0; i + 4 < n; i++) {
         if (bytes[i] != 'v') continue;
         if (bytes[i + 1] < '0' || bytes[i + 1] > '9') continue;
         if (bytes[i + 2] != '.') continue;
@@ -1422,20 +1447,33 @@ static NSString *CodaShelfLyricsVersion(void) {
             uint8_t prev = bytes[i - 1];
             if ((prev >= '0' && prev <= '9') || (prev >= 'a' && prev <= 'z') || (prev >= 'A' && prev <= 'Z')) continue;
         }
-        NSUInteger major = 0, minor = 0, j = i + 1;
-        while (j < count && bytes[j] >= '0' && bytes[j] <= '9') { major = major * 10 + (bytes[j] - '0'); j++; }
+        NSUInteger a = 0, b = 0, j = i + 1;
+        while (j < n && bytes[j] >= '0' && bytes[j] <= '9') { a = a * 10 + (bytes[j] - '0'); j++; }
         j++;
-        while (j < count && bytes[j] >= '0' && bytes[j] <= '9') { minor = minor * 10 + (bytes[j] - '0'); j++; }
-        if (j < count) {
-            uint8_t next = bytes[j];
-            if ((next >= '0' && next <= '9') || next == '.') continue;
+        while (j < n && bytes[j] >= '0' && bytes[j] <= '9') { b = b * 10 + (bytes[j] - '0'); j++; }
+        if (j < n) {
+            uint8_t nx = bytes[j];
+            if ((nx >= '0' && nx <= '9') || nx == '.') continue;
         }
-        if (!found || major > bestMajor || (major == bestMajor && minor > bestMinor)) {
-            bestMajor = major; bestMinor = minor; found = YES;
-        }
+        if (!found || a > bestA || (a == bestA && b > bestB)) { bestA = a; bestB = b; found = YES; }
     }
-    if (!found) return nil;
-    return [NSString stringWithFormat:@"%lu.%lu", (unsigned long)bestMajor, (unsigned long)bestMinor];
+    return found ? [NSString stringWithFormat:@"%lu.%lu", (unsigned long)bestA, (unsigned long)bestB] : nil;
+}
+
+/// 歌词增强在包里可能叫 CodaLyrics.dylib（新口径放根目录），也可能是旧的 CodaLyricsEnhance.dylib。
+static NSString *CodaShelfLyricsVersion(void) {
+    NSData *data = CodaShelfBinaryData(@"CodaLyrics.dylib");
+    if (data.length == 0) data = CodaShelfBinaryData(@"CodaLyricsEnhance.dylib");
+    return CodaShelfVVersion(data);
+}
+
+/// 读不到就写「未知」，不拿常量冒充实际版本。
+static NSString *CodaShelfVersionOrUnknown(NSString *version) {
+    return version.length ? version : @"未知";
+}
+
+static BOOL CodaShelfVersionIsUnknown(NSString *version) {
+    return ![version isKindOfClass:NSString.class] || [version isEqualToString:@"未知"];
 }
 - (NSArray *)pluginMetas {
     NSMutableArray *list = [NSMutableArray array];
@@ -1460,7 +1498,7 @@ static NSString *CodaShelfLyricsVersion(void) {
         CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
         meta.key = @"CodaTweak";
         meta.name = @"CodaTweak";
-        meta.version = @"1.29";
+        meta.version = CodaShelfVersionOrUnknown(CodaShelfVersionAfterToken(CodaShelfBinaryData(@"CodaTweak.dylib"), @"CodaTweak v"));
         meta.repo = CodaShelfRepoFromBinary(@"CodaTweak.dylib") ?: @"meizijiu-18/CodaTweak";
         meta.summary = @"网易云 / QQ / 酷狗 / 汽水 / 波点 多平台账号与播放增强";
         [list addObject:meta];
@@ -1469,7 +1507,7 @@ static NSString *CodaShelfLyricsVersion(void) {
         CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
         meta.key = @"歌词增强";
         meta.name = @"歌词增强";
-        meta.version = CodaShelfLyricsVersion() ?: @"1.76";
+        meta.version = CodaShelfVersionOrUnknown(CodaShelfLyricsVersion());
         meta.repo = CodaShelfRepoFromBinary(@"CodaLyricsEnhance.dylib") ?: @"GJY1026/coda-lyrics";
         meta.summary = @"锁屏与灵动岛歌词显示、样式自定义";
         [list addObject:meta];
@@ -1478,7 +1516,7 @@ static NSString *CodaShelfLyricsVersion(void) {
         CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
         meta.key = @"音效增强";
         meta.name = @"音效增强";
-        meta.version = @"1.0.0";
+        meta.version = CodaShelfVersionOrUnknown(CodaShelfVersionAfterToken(CodaShelfBinaryData(@"CodaAudioFX.dylib"), @"CodaAudioFX v"));
         meta.repo = @"kang12138250-byte/CodaAudioFX";
         meta.summary = @"十段均衡、七组预设、低音增强与悬浮 FX 面板，实时处理音频";
         [list addObject:meta];
