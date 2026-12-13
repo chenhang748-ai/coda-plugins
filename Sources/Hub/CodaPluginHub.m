@@ -17,6 +17,7 @@
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 
 static NSString *const CodaHubConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaHubButtonTag = 0x434F4448; // 'CODH'
@@ -96,10 +97,12 @@ static UINavigationBar *CodaHubNavigationBarOf(UIViewController *controller) {
 @interface CodaHubRow : NSObject
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSString *detail;
-@property (nonatomic, copy) NSString *prefKey;        // 非空表示开关行
-@property (nonatomic, weak) UIButton *foreignButton;  // 非空表示跳转到第三方插件自己的设置
+@property (nonatomic, copy) NSString *prefKey;
+@property (nonatomic, weak) UIButton *foreignButton;
 @property (nonatomic, copy) NSString *fallbackClassName;
 @property (nonatomic, assign) BOOL showsDisclosure;
++ (instancetype)switchRow:(NSString *)title detail:(NSString *)detail key:(NSString *)key;
++ (instancetype)linkRow:(NSString *)title detail:(NSString *)detail;
 @end
 
 @implementation CodaHubRow
@@ -120,6 +123,18 @@ static UINavigationBar *CodaHubNavigationBarOf(UIViewController *controller) {
     return row;
 }
 
+@end
+
+#pragma mark - 插件中心（入口按钮 + 隐藏第三方入口）
+
+@interface CodaPluginHub : NSObject
+@property (nonatomic, strong) UIButton *entryButton;
+@property (nonatomic, strong) NSLayoutConstraint *leadingConstraint;
+@property (nonatomic, strong) NSTimer *timer;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, UIButton *> *foreignEntries;
++ (instancetype)sharedHub;
+- (NSArray<NSString *> *)foreignEntryNames;
+- (void)start;
 @end
 
 #pragma mark - 插件列表
@@ -196,7 +211,7 @@ static UINavigationBar *CodaHubNavigationBarOf(UIViewController *controller) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     if (section == 0) return @"插件合集";
-    if (section == 1) return @"第三方插件";
+    if (section == 1 && self.sections.count > 2) return @"第三方插件";
     return @"";
 }
 
@@ -225,8 +240,7 @@ static UINavigationBar *CodaHubNavigationBarOf(UIViewController *controller) {
     if (row.prefKey.length > 0) {
         UISwitch *toggle = [[UISwitch alloc] init];
         toggle.on = CodaHubBool(row.prefKey, YES);
-        toggle.tag = indexPath.section * 1000 + indexPath.row;
-        objc_setAssociatedObject(toggle, @selector(tag), row.prefKey, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(toggle, @selector(key), row.prefKey, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = toggle;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
@@ -237,8 +251,8 @@ static UINavigationBar *CodaHubNavigationBarOf(UIViewController *controller) {
 }
 
 - (void)toggleChanged:(UISwitch *)sender {
-    NSString *key = objc_getAssociatedObject(sender, @selector(tag));
-    if (key.length == 0) return;
+    NSString *key = objc_getAssociatedObject(sender, @selector(key));
+    if (![key isKindOfClass:NSString.class] || key.length == 0) return;
     CodaHubSetBool(key, sender.isOn);
     if ([key isEqualToString:@"AutoplayEnabled"]) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"已保存"
@@ -296,16 +310,7 @@ static UINavigationBar *CodaHubNavigationBarOf(UIViewController *controller) {
 
 @end
 
-#pragma mark - 插件中心（入口按钮 + 隐藏第三方入口）
-
-@interface CodaPluginHub : NSObject
-@property (nonatomic, strong) UIButton *entryButton;
-@property (nonatomic, strong) NSLayoutConstraint *leadingConstraint;
-@property (nonatomic, strong) NSTimer *timer;
-@property (nonatomic, strong) NSMutableDictionary<NSString *, UIButton *> *foreignEntries;
-+ (instancetype)sharedHub;
-- (NSArray<NSString *> *)foreignEntryNames;
-@end
+#pragma mark - 插件中心实现
 
 @implementation CodaPluginHub
 
