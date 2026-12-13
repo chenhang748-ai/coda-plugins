@@ -33,66 +33,66 @@ Sources/Shelf/CodaPluginShelf.m:184:34: warning: 'windows' is deprecated: first 
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
   109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
       |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:1187:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
- 1187 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, __unused NSError *error) {
+Sources/Shelf/CodaPluginShelf.m:1161:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
+ 1161 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, __unused NSError *error) {
       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1188 |         NSString *tag = nil;
+ 1162 |         NSString *tag = nil;
       |         ~~~~~~~~~~~~~~~~~~~~
- 1189 |         NSString *path = response.URL.path ?: @"";
+ 1163 |         NSString *path = response.URL.path ?: @"";
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1190 |         NSRange marker = [path rangeOfString:@"/releases/tag/"];
+ 1164 |         NSRange marker = [path rangeOfString:@"/releases/tag/"];
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1191 |         if (marker.location != NSNotFound) {
+ 1165 |         if (marker.location != NSNotFound) {
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1192 |             tag = CodaShelfTagFromTail([path substringFromIndex:NSMaxRange(marker)]);
+ 1166 |             tag = CodaShelfTagFromTail([path substringFromIndex:NSMaxRange(marker)]);
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1193 |         }
+ 1167 |         }
       |         ~
- 1194 |         if (tag.length == 0 && data.length > 0) {
+ 1168 |         if (tag.length == 0 && data.length > 0) {
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1195 |             NSString *html = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+ 1169 |             NSString *html = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1196 |             NSRange inHTML = [html rangeOfString:@"/releases/tag/"];
+ 1170 |             NSRange inHTML = [html rangeOfString:@"/releases/tag/"];
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1197 |             if (inHTML.location != NSNotFound) {
+ 1171 |             if (inHTML.location != NSNotFound) {
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1198 |                 tag = CodaShelfTagFromTail([html substringFromIndex:NSMaxRange(inHTML)]);
+ 1172 |                 tag = CodaShelfTagFromTail([html substringFromIndex:NSMaxRange(inHTML)]);
       |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1199 |             }
+ 1173 |             }
       |             ~
- 1200 |         }
+ 1174 |         }
       |         ~
- 1201 |         if (tag.length > 0) {
+ 1175 |         if (tag.length > 0) {
       |         ~~~~~~~~~~~~~~~~~~~~~
- 1202 |             completion(tag);
+ 1176 |             completion(tag);
       |             ~~~~~~~~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:1216:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
- 1216 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+Sources/Shelf/CodaPluginShelf.m:1190:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
+ 1190 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1217 |         NSString *tag = nil;
+ 1191 |         NSString *tag = nil;
       |         ~~~~~~~~~~~~~~~~~~~~
- 1218 |         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+ 1192 |         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1219 |         if (error == nil && status < 400 && data.length > 0) {
+ 1193 |         if (error == nil && status < 400 && data.length > 0) {
       |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1220 |             id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+ 1194 |             id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1221 |             if ([json isKindOfClass:NSDictionary.class]) {
+ 1195 |             if ([json isKindOfClass:NSDictionary.class]) {
       |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1222 |                 id value = ((NSDictionary *)json)[@"tag_name"];
+ 1196 |                 id value = ((NSDictionary *)json)[@"tag_name"];
       |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1223 |                 if ([value isKindOfClass:NSString.class]) tag = value;
+ 1197 |                 if ([value isKindOfClass:NSString.class]) tag = value;
       |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1224 |             }
+ 1198 |             }
       |             ~
- 1225 |         }
+ 1199 |         }
       |         ~
- 1226 |         completion(tag);
+ 1200 |         completion(tag);
       |         ~~~~~~~~~~~~~~~~
- 1227 |     }].resume;
+ 1201 |     }].resume;
       |     ~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:1709:31: error: use of undeclared identifier 'MPNowPlayingInfoCenterPropertyPlaybackDuration'; did you mean 'MPNowPlayingInfoPropertyPlaybackRate'?
- 1709 |     NSNumber *duration = info[MPNowPlayingInfoCenterPropertyPlaybackDuration];
+Sources/Shelf/CodaPluginShelf.m:1611:31: error: use of undeclared identifier 'MPNowPlayingInfoCenterPropertyPlaybackDuration'; did you mean 'MPNowPlayingInfoPropertyPlaybackRate'?
+ 1611 |     NSNumber *duration = info[MPNowPlayingInfoCenterPropertyPlaybackDuration];
       |                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       |                               MPNowPlayingInfoPropertyPlaybackRate
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/MediaPlayer.framework/Headers/MPNowPlayingInfoCenter.h:86:28: note: 'MPNowPlayingInfoPropertyPlaybackRate' declared here
