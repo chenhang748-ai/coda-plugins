@@ -2,11 +2,11 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-// 注意：这里刻意不设置 widgetURL / Link。
-// 之前用 coda://now-playing 做深链，系统会按 URL scheme 去 LaunchServices 里找
-// 注册了这个 scheme 的应用，机器上存在多个 Coda 副本（不同证书签的）时
-// 会随机跳到别的那个。不设 URL 时，WidgetKit 的默认行为是打开
-// 「包含这个 widget 扩展的宿主 App」，也就是当前装的这个 Coda，不会跳错。
+// 深链用本插件合集专用的 scheme（coda-plugins），而不用 coda。
+// 机器上同时装着别的 Coda 副本（v1.5、beta 版、签名改过 Bundle ID 的包）时，
+// 它们也注册了 coda，点实时活动会被 LaunchServices 判给其中某一个，
+// 结果就跳到别的 App。coda-plugins 只有我们这个包装了，解析必然是这里。
+private let codaOpenURL = URL(string: "coda-plugins://open")
 
 @main
 struct CodaPluginsWidgetBundle: WidgetBundle {
@@ -19,6 +19,7 @@ struct CodaPluginsLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CodaPluginsActivityAttributes.self) { context in
             LockScreenCard(state: context.state)
+                .widgetURL(codaOpenURL)
                 .activityBackgroundTint(Color.white.opacity(0.10))
         } dynamicIsland: { context in
             DynamicIsland {
@@ -43,14 +44,17 @@ struct CodaPluginsLiveActivityWidget: Widget {
                         .font(.body)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.up.forward.app")
-                            .font(.caption2)
-                        Text("点按打开 Coda")
-                            .font(.caption)
+                    if let url = codaOpenURL {
+                        Link(destination: url) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.up.forward.app")
+                                    .font(.caption2)
+                                Text("打开 Coda")
+                                    .font(.caption)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
                     }
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
                 }
             } compactLeading: {
                 Image(systemName: "music.note")
@@ -59,6 +63,7 @@ struct CodaPluginsLiveActivityWidget: Widget {
             } minimal: {
                 Image(systemName: "music.note")
             }
+            .widgetURL(codaOpenURL)
         }
     }
 }

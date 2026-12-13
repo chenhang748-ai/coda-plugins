@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""给 Coda 的 Info.plist 补上实时活动和 coda:// 需要的键。
+"""给 Coda 的 Info.plist 补上实时活动与深链需要的键。
 
 - NSSupportsLiveActivities / NSSupportsLiveActivitiesFrequentUpdates
-- CFBundleURLTypes 里追加 coda（如果已有其它 scheme 则保留）
+- CFBundleURLTypes 里追加 coda 与 coda-plugins
+  coda 是为了兼容歌词插件等已有逻辑；coda-plugins 是本插件合集专用的
+  唯一 scheme，机器上同时装了别的 Coda 副本时不会串到别的 App。
 """
 
 import plistlib
 import sys
 
-SCHEME = "coda"
+SCHEMES = ("coda", "coda-plugins")
 
 
 def patch(path: str) -> None:
@@ -21,17 +23,20 @@ def patch(path: str) -> None:
     types = info.get("CFBundleURLTypes")
     if not isinstance(types, list):
         types = []
-    found = False
-    for entry in types:
-        schemes = entry.get("CFBundleURLSchemes") if isinstance(entry, dict) else None
-        if isinstance(schemes, list) and SCHEME in schemes:
-            found = True
-            break
-    if not found:
-        types.append({
-            "CFBundleURLName": info.get("CFBundleIdentifier", "wow.caicai.coda"),
-            "CFBundleURLSchemes": [SCHEME],
-        })
+
+    for scheme in SCHEMES:
+        found = False
+        for entry in types:
+            schemes = entry.get("CFBundleURLSchemes") if isinstance(entry, dict) else None
+            if isinstance(schemes, list) and scheme in schemes:
+                found = True
+                break
+        if not found:
+            types.append({
+                "CFBundleURLName": info.get("CFBundleIdentifier", "wow.caicai.coda"),
+                "CFBundleURLSchemes": [scheme],
+            })
+
     info["CFBundleURLTypes"] = types
 
     with open(path, "wb") as handle:
