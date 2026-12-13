@@ -12,28 +12,46 @@ swiftc -target arm64-apple-ios16.2 -sdk /Applications/Xcode_16.4.app/Contents/De
 		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
 clang: warning: using sysroot for 'MacOSX' but targeting 'iPhone' [-Wincompatible-sysroot]
 clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -fobjc-arc -O2 -Wall -dynamiclib \
-		-framework Foundation -framework UIKit \
-		-install_name @rpath/CodaPluginHub.dylib \
-		-o /Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginHub.dylib Sources/Hub/CodaPluginHub.m
-Sources/Hub/CodaPluginHub.m:69:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-   69 |     for (UIWindow *window in app.windows) {
+		-framework Foundation -framework UIKit -framework CoreGraphics -framework QuartzCore \
+		-install_name @rpath/CodaPluginShelf.dylib \
+		-o /Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginShelf.dylib Sources/Shelf/CodaPluginShelf.m
+Sources/Shelf/CodaPluginShelf.m:91:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
+   91 |     for (UIWindow *window in app.windows) {
       |                                  ^
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
   109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
       |                                                              ^
-Sources/Hub/CodaPluginHub.m:72:16: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-   72 |     return app.windows.firstObject;
+Sources/Shelf/CodaPluginShelf.m:94:16: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
+   94 |     return app.windows.firstObject;
       |                ^
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
   109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
       |                                                              ^
-2 warnings generated.
-Undefined symbols for architecture arm64:
-  "_CGRectGetMinX", referenced from:
-      -[CodaPluginHub tick] in CodaPluginHub-892cf2.o
-      -[CodaPluginHub tick] in CodaPluginHub-892cf2.o
-  "_CGRectIntersectsRect", referenced from:
-      -[CodaPluginHub tick] in CodaPluginHub-892cf2.o
-ld: symbol(s) not found for architecture arm64
-clang: error: linker command failed with exit code 1 (use -v to see invocation)
-make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginHub.dylib] Error 1
+Sources/Shelf/CodaPluginShelf.m:269:28: error: unknown receiver 'CodaShelf'; did you mean 'CodaShelfRow'?
+  269 |     for (NSString *key in [CodaShelf sharedShelf].installedPlugins) {
+      |                            ^~~~~~~~~
+      |                            CodaShelfRow
+Sources/Shelf/CodaPluginShelf.m:196:12: note: 'CodaShelfRow' declared here
+  196 | @interface CodaShelfRow : NSObject
+      |            ^
+Sources/Shelf/CodaPluginShelf.m:269:38: error: no known class method for selector 'sharedShelf'
+  269 |     for (NSString *key in [CodaShelf sharedShelf].installedPlugins) {
+      |                                      ^~~~~~~~~~~
+Sources/Shelf/CodaPluginShelf.m:269:51: error: property 'installedPlugins' not found on object of type 'id'
+  269 |     for (NSString *key in [CodaShelf sharedShelf].installedPlugins) {
+      |                                                   ^
+Sources/Shelf/CodaPluginShelf.m:367:42: error: unknown receiver 'CodaShelf'; did you mean 'CodaShelfRow'?
+  367 |         UIViewController *controller = [[CodaShelf sharedShelf] settingsControllerForPlugin:row.pluginKey];
+      |                                          ^~~~~~~~~
+      |                                          CodaShelfRow
+Sources/Shelf/CodaPluginShelf.m:196:12: note: 'CodaShelfRow' declared here
+  196 | @interface CodaShelfRow : NSObject
+      |            ^
+Sources/Shelf/CodaPluginShelf.m:367:52: error: no known class method for selector 'sharedShelf'
+  367 |         UIViewController *controller = [[CodaShelf sharedShelf] settingsControllerForPlugin:row.pluginKey];
+      |                                                    ^~~~~~~~~~~
+Sources/Shelf/CodaPluginShelf.m:367:65: error: no known instance method for selector 'settingsControllerForPlugin:'
+  367 |         UIViewController *controller = [[CodaShelf sharedShelf] settingsControllerForPlugin:row.pluginKey];
+      |                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+2 warnings and 6 errors generated.
+make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginShelf.dylib] Error 1
