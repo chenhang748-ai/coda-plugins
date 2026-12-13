@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.19";
+static NSString *const CodaShelfVersion = @"2.20";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1608,7 +1608,7 @@ static BOOL CodaShelfPlayingNow(void) {
     NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
     NSNumber *rate = info[MPNowPlayingInfoPropertyPlaybackRate];
     if (rate) return rate.doubleValue > 0.01;
-    NSNumber *duration = info[MPNowPlayingInfoCenterPropertyPlaybackDuration];
+    NSNumber *duration = info[MPNowPlayingInfoPropertyPlaybackDuration];
     return duration.doubleValue > 0;
 }
 
