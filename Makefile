@@ -18,6 +18,7 @@ dylibs: $(BUILD)/CodaAutoPlay.dylib $(BUILD)/CodaLiveActivity.dylib $(BUILD)/Cod
 $(BUILD)/CodaPluginShelf.dylib: Sources/Shelf/CodaPluginShelf.m | $(BUILD)
 	clang $(CFLAGS) -dynamiclib \
 		-framework Foundation -framework UIKit -framework CoreGraphics -framework QuartzCore \
+		-framework AVFoundation -framework AVFAudio -framework MediaPlayer \
 		-install_name @rpath/CodaPluginShelf.dylib \
 		-o $@ $<
 
