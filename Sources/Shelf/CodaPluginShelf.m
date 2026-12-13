@@ -22,10 +22,11 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
+#import <dlfcn.h>
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.16";
+static NSString *const CodaShelfVersion = @"2.17";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -351,9 +352,13 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 @property (nonatomic, strong) NSTimer *timer;
 @property (nonatomic, assign) CGRect lastPillRectInBar;
 @property (nonatomic, assign) BOOL hasPillRect;
-@property (nonatomic, assign) BOOL codaSlidersHidden;
+@property (nonatomic, strong) NSHashTable *hiddenNativeViews;
+@property (nonatomic, assign) BOOL fxButtonHidden;
+@property (nonatomic, assign) BOOL nativeHidden;
+@property (nonatomic, assign) BOOL preferencesLoaded;
 + (instancetype)sharedShelf;
 - (void)start;
+- (void)applyVisualPreferences;
 - (NSArray<NSString *> *)installedPlugins;
 - (NSArray *)pluginMetas;
 - (UIViewController *)settingsControllerForPlugin:(NSString *)key;
@@ -593,11 +598,36 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     }
 }
 
+- (void)toggleFXButton:(UISwitch *)sender {
+    CodaShelf *shelf = [CodaShelf sharedShelf];
+    shelf.preferencesLoaded = YES;
+    shelf.fxButtonHidden = !sender.isOn;
+    CodaShelfSetBool(@"CodaFXButtonHidden", shelf.fxButtonHidden);
+    [shelf applyVisualPreferences];
+}
+
+- (void)toggleCodaNative:(UISwitch *)sender {
+    CodaShelf *shelf = [CodaShelf sharedShelf];
+    shelf.preferencesLoaded = YES;
+    shelf.nativeHidden = !sender.isOn;
+    CodaShelfSetBool(@"CodaNativeHidden", shelf.nativeHidden);
+    [shelf applyVisualPreferences];
+}
+
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == 0) return 3;
-    if (section == 1) return 3;
+    if (section == 1) return 4;
     return 1;
+}
+
+/// 开关行右侧的白胶囊开关，和 Coda 设置页里的开关长得一样。
+static UISwitch *CodaShelfFXSwitch(BOOL on, id target, SEL action) {
+    UISwitch *toggle = [UISwitch new];
+    toggle.on = on;
+    toggle.onTintColor = UIColor.systemRedColor;
+    [toggle addTarget:target action:action forControlEvents:UIControlEventValueChanged];
+    return toggle;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
@@ -637,12 +667,19 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
         if (indexPath.row == 0) {
             cell.textLabel.text = @"界面上的 FX 按钮";
             cell.detailTextLabel.text = @"装好后所有页面都会浮一个 FX 圆钮，点开就是调音面板，可拖动。";
+            cell.accessoryView = CodaShelfFXSwitch(!CodaShelfBool(@"CodaFXButtonHidden", NO),
+                                                   self, @selector(toggleFXButton:));
         } else if (indexPath.row == 1) {
+            cell.textLabel.text = @"Coda 原版开关";
+            cell.detailTextLabel.text = @"设置页里那些原生开关和滑块，隐藏后界面更干净。";
+            cell.accessoryView = CodaShelfFXSwitch(!CodaShelfBool(@"CodaNativeHidden", NO),
+                                                   self, @selector(toggleCodaNative:));
+        } else if (indexPath.row == 2) {
             cell.textLabel.text = @"三指轻点屏幕";
             cell.detailTextLabel.text = @"不想看见按钮时，三指轻点任意位置也能呼出面板。";
         } else {
             cell.textLabel.text = @"长按 FX 按钮";
-            cell.detailTextLabel.text = @"按住 0.6 秒，切换 Coda 原版滑块的显示与隐藏。";
+            cell.detailTextLabel.text = @"按住 0.6 秒，切换 Coda 原版开关的显示与隐藏。";
         }
         return cell;
     }
@@ -655,6 +692,16 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 @end
 
 #pragma mark - 插件信息
+
+/// 音效面板类：正常情况 dyld 已经把它加载进来了，查不到就手动 dlopen 一次，
+/// 避免「dylib 在包里但类没注册」时点进去只剩说明页。
+static Class CodaShelfFXPanelClass(void) {
+    Class panel = CodaShelfClassWithSuffix(@"CodaFXPanelController");
+    if (panel) return panel;
+    dlopen("@executable_path/Frameworks/CodaAudioFX.dylib", RTLD_NOW | RTLD_GLOBAL);
+    dlopen("Frameworks/CodaAudioFX.dylib", RTLD_NOW | RTLD_GLOBAL);
+    return CodaShelfClassWithSuffix(@"CodaFXPanelController");
+}
 
 @interface CodaShelfPluginMeta : NSObject
 @property (nonatomic, copy) NSString *key;
@@ -1254,7 +1301,7 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
     if (row.pluginKey.length > 0) {
         // 音效增强没有自己的设置页，面板类就在它自己的 dylib 里，直接把它弹出来。
         if ([row.pluginKey containsString:@"音效增强"]) {
-            Class panelClass = NSClassFromString(@"CodaFXPanelController");
+            Class panelClass = CodaShelfFXPanelClass();
             if (panelClass) {
                 UIViewController *panel = [(UIViewController *)[panelClass alloc] init];
                 panel.modalPresentationStyle = UIModalPresentationPageSheet;
@@ -1547,11 +1594,11 @@ static void CodaShelfHideView(UIView *view) {
     }
 }
 
-#pragma mark 音效增强：长按 FX 球切换 Coda 原版滑块
+#pragma mark 音效增强：FX 悬浮球 / Coda 原版开关显隐
 
 static NSInteger const CodaShelfFXToggleKey = 0x46583131; // 'FX11'
 
-/// 面板自己那一堆 UISlider 不算，只处理 Coda 界面上的原版滑块。
+/// 面板自己那一堆开关和滑块不算，只处理 Coda 界面上的原版控件。
 static BOOL CodaShelfViewInsideFXPanel(UIView *view) {
     UIResponder *responder = view.nextResponder;
     while (responder) {
@@ -1561,31 +1608,61 @@ static BOOL CodaShelfViewInsideFXPanel(UIView *view) {
     return NO;
 }
 
-static void CodaShelfCollectCodaSliders(UIView *view, NSMutableArray<UISlider *> *out, NSInteger depth) {
-    if (!view || depth > 20) return;
-    if ([view isKindOfClass:UISlider.class] && !CodaShelfViewInsideFXPanel(view)) {
-        [out addObject:(UISlider *)view];
+- (NSHashTable *)hiddenNativeViews {
+    if (!_hiddenNativeViews) {
+        _hiddenNativeViews = [NSHashTable weakObjectsHashTable];
     }
-    for (UIView *subview in view.subviews) {
-        CodaShelfCollectCodaSliders(subview, out, depth + 1);
-    }
+    return _hiddenNativeViews;
 }
 
-- (void)applyCodaSliderVisibility {
+- (void)applyVisualPreferences {
+    if (!self.preferencesLoaded) {
+        self.fxButtonHidden = CodaShelfBool(@"CodaFXButtonHidden", NO);
+        self.nativeHidden = CodaShelfBool(@"CodaNativeHidden", NO);
+        self.preferencesLoaded = YES;
+    }
+
+    if (!self.fxButtonHidden && !self.nativeHidden && self.hiddenNativeViews.count == 0) return;
+
     UIWindow *window = CodaShelfKeyWindow();
     if (!window) return;
-    NSMutableArray<UISlider *> *sliders = [NSMutableArray array];
-    CodaShelfCollectCodaSliders(window, sliders, 0);
-    for (UISlider *slider in sliders) {
-        if (slider.hidden == self.codaSlidersHidden) continue;
-        slider.hidden = self.codaSlidersHidden;
+
+    NSMutableArray<UIView *> *views = [NSMutableArray array];
+    CodaShelfCollectAllViews(window, views, 0);
+
+    NSMutableArray<UIView *> *restore = [NSMutableArray array];
+    for (UIView *view in views) {
+        NSString *className = NSStringFromClass(view.class);
+        if ([className containsString:@"CodaShelf"]) continue;
+
+        if ([className containsString:@"CodaFXFloatingButton"]) {
+            if (view.hidden != self.fxButtonHidden) view.hidden = self.fxButtonHidden;
+            continue;
+        }
+
+        if (CodaShelfViewInsideFXPanel(view)) continue;
+        if (![view isKindOfClass:UISwitch.class] && ![view isKindOfClass:UISlider.class]) continue;
+
+        if (!self.nativeHidden) {
+            if ([self.hiddenNativeViews containsObject:view]) [restore addObject:view];
+        } else if (!view.hidden) {
+            view.hidden = YES;
+            [self.hiddenNativeViews addObject:view];
+        }
+    }
+
+    for (UIView *view in restore) {
+        view.hidden = NO;
+        [self.hiddenNativeViews removeObject:view];
     }
 }
 
 - (void)toggleCodaSliders:(UILongPressGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateBegan) return;
-    self.codaSlidersHidden = !self.codaSlidersHidden;
-    [self applyCodaSliderVisibility];
+    self.preferencesLoaded = YES;
+    self.nativeHidden = !self.nativeHidden;
+    CodaShelfSetBool(@"CodaNativeHidden", self.nativeHidden);
+    [self applyVisualPreferences];
     UIImpactFeedbackGenerator *feedback =
         [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
     [feedback impactOccurred];
@@ -1643,7 +1720,7 @@ static void CodaShelfCollectCodaSliders(UIView *view, NSMutableArray<UISlider *>
 - (void)tick {
     [self silenceTweakEntry];
     [self attachFXSliderToggle];
-    if (self.codaSlidersHidden) [self applyCodaSliderVisibility];
+    [self applyVisualPreferences];
 
     UINavigationBar *bar = CodaShelfFindSettingsBar();
     if (!bar) {
