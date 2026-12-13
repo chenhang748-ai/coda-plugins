@@ -364,7 +364,7 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
         }
     }
     NSString *currentTitle = bar ? (bar.topItem.title ?: @"") : @"";
-    NSTimeInterval now = CACurrentMediaTime();
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
 
     // 先把第三方插件塞进来的入口按钮收起来，无论当前是不是设置页都收，
     // 免得它们在别的页面残留。
