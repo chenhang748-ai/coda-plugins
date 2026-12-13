@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.15";
+static NSString *const CodaShelfVersion = @"2.16";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -351,6 +351,7 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 @property (nonatomic, strong) NSTimer *timer;
 @property (nonatomic, assign) CGRect lastPillRectInBar;
 @property (nonatomic, assign) BOOL hasPillRect;
+@property (nonatomic, assign) BOOL codaSlidersHidden;
 + (instancetype)sharedShelf;
 - (void)start;
 - (NSArray<NSString *> *)installedPlugins;
@@ -595,7 +596,7 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == 0) return 3;
-    if (section == 1) return 2;
+    if (section == 1) return 3;
     return 1;
 }
 
@@ -636,9 +637,12 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
         if (indexPath.row == 0) {
             cell.textLabel.text = @"界面上的 FX 按钮";
             cell.detailTextLabel.text = @"装好后所有页面都会浮一个 FX 圆钮，点开就是调音面板，可拖动。";
-        } else {
+        } else if (indexPath.row == 1) {
             cell.textLabel.text = @"三指轻点屏幕";
             cell.detailTextLabel.text = @"不想看见按钮时，三指轻点任意位置也能呼出面板。";
+        } else {
+            cell.textLabel.text = @"长按 FX 按钮";
+            cell.detailTextLabel.text = @"按住 0.6 秒，切换 Coda 原版滑块的显示与隐藏。";
         }
         return cell;
     }
@@ -1543,6 +1547,69 @@ static void CodaShelfHideView(UIView *view) {
     }
 }
 
+#pragma mark 音效增强：长按 FX 球切换 Coda 原版滑块
+
+static NSInteger const CodaShelfFXToggleKey = 0x46583131; // 'FX11'
+
+/// 面板自己那一堆 UISlider 不算，只处理 Coda 界面上的原版滑块。
+static BOOL CodaShelfViewInsideFXPanel(UIView *view) {
+    UIResponder *responder = view.nextResponder;
+    while (responder) {
+        if ([NSStringFromClass(responder.class) containsString:@"CodaFXPanelController"]) return YES;
+        responder = responder.nextResponder;
+    }
+    return NO;
+}
+
+static void CodaShelfCollectCodaSliders(UIView *view, NSMutableArray<UISlider *> *out, NSInteger depth) {
+    if (!view || depth > 20) return;
+    if ([view isKindOfClass:UISlider.class] && !CodaShelfViewInsideFXPanel(view)) {
+        [out addObject:(UISlider *)view];
+    }
+    for (UIView *subview in view.subviews) {
+        CodaShelfCollectCodaSliders(subview, out, depth + 1);
+    }
+}
+
+- (void)applyCodaSliderVisibility {
+    UIWindow *window = CodaShelfKeyWindow();
+    if (!window) return;
+    NSMutableArray<UISlider *> *sliders = [NSMutableArray array];
+    CodaShelfCollectCodaSliders(window, sliders, 0);
+    for (UISlider *slider in sliders) {
+        if (slider.hidden == self.codaSlidersHidden) continue;
+        slider.hidden = self.codaSlidersHidden;
+    }
+}
+
+- (void)toggleCodaSliders:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateBegan) return;
+    self.codaSlidersHidden = !self.codaSlidersHidden;
+    [self applyCodaSliderVisibility];
+    UIImpactFeedbackGenerator *feedback =
+        [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    [feedback impactOccurred];
+}
+
+- (void)attachFXSliderToggle {
+    if (!CodaShelfClassWithSuffix(@"CodaFXFloatingButton")) return;
+    UIWindow *window = CodaShelfKeyWindow();
+    if (!window) return;
+    NSMutableArray<UIView *> *all = [NSMutableArray array];
+    CodaShelfCollectAllViews(window, all, 0);
+    for (UIView *view in all) {
+        if (![NSStringFromClass(view.class) containsString:@"CodaFXFloatingButton"]) continue;
+        if (objc_getAssociatedObject(view, &CodaShelfFXToggleKey)) continue;
+        objc_setAssociatedObject(view, &CodaShelfFXToggleKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UILongPressGestureRecognizer *press =
+            [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(toggleCodaSliders:)];
+        press.minimumPressDuration = 0.6;
+        press.cancelsTouchesInView = NO;
+        [view addGestureRecognizer:press];
+        NSLog(@"[CodaShelf] FX 球已挂上长按切换滑块");
+    }
+}
+
 #pragma mark 打开收纳
 
 - (void)openShelfItem:(__unused UIBarButtonItem *)sender {
@@ -1575,6 +1642,8 @@ static void CodaShelfHideView(UIView *view) {
 
 - (void)tick {
     [self silenceTweakEntry];
+    [self attachFXSliderToggle];
+    if (self.codaSlidersHidden) [self applyCodaSliderVisibility];
 
     UINavigationBar *bar = CodaShelfFindSettingsBar();
     if (!bar) {
