@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.5";
+static NSString *const CodaShelfVersion = @"2.6";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -365,6 +365,7 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 @property (nonatomic, copy) NSString *detail;
 @property (nonatomic, copy) NSString *prefKey;
 @property (nonatomic, copy) NSString *pluginKey;
+@property (nonatomic, copy) NSString *repoKey;
 + (instancetype)switchRow:(NSString *)title detail:(NSString *)detail key:(NSString *)key;
 + (instancetype)linkRow:(NSString *)title detail:(NSString *)detail;
 + (instancetype)pluginRow:(NSString *)title;
@@ -393,15 +394,135 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 }
 @end
 
+#pragma mark - 内置插件页面（上车自动播放 / 灵动岛实时活动）
+
+@interface CodaShelfBuiltinVC : UITableViewController
+@property (nonatomic, copy) NSString *pluginName;
+@property (nonatomic, copy) NSString *prefKey;
+@property (nonatomic, copy) NSString *explain;
+@end
+
+@implementation CodaShelfBuiltinVC
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = self.pluginName;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.tableView.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, CGFLOAT_MIN)];
+    self.tableView.sectionHeaderHeight = CGFLOAT_MIN;
+
+    UIBarButtonItem *back = [[UIBarButtonItem alloc] initWithTitle:@"返回"
+                                                            style:UIBarButtonItemStylePlain
+                                                           target:self
+                                                           action:@selector(goBack)];
+    self.navigationItem.leftBarButtonItem = back;
+}
+
+- (void)goBack {
+    UINavigationController *nav = self.navigationController;
+    if (nav && nav.viewControllers.count > 1) {
+        [nav popViewControllerAnimated:YES];
+    } else {
+        [self dismissViewControllerAnimated:YES completion:nil];
+    }
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 2; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return 1; }
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 1) return @"这个页面由插件合集提供，与插件收纳共用同一份配置。";
+    return nil;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    static NSString *reuse = @"CodaShelfBuiltinCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuse];
+
+    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+    cell.detailTextLabel.numberOfLines = 0;
+    cell.accessoryView = nil;
+    cell.accessoryType = UITableViewCellAccessoryNone;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+
+    if (indexPath.section == 0) {
+        cell.textLabel.text = @"功能开关";
+        cell.detailTextLabel.text = self.explain;
+        UISwitch *toggle = [[UISwitch alloc] init];
+        toggle.on = CodaShelfBool(self.prefKey, YES);
+        objc_setAssociatedObject(toggle, &CodaShelfKeyAssociation, self.prefKey, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+    } else {
+        cell.textLabel.text = @"说明";
+        cell.detailTextLabel.text = @"开关写入 Documents/CodaPlugins.plist，重启 App 后完全生效。";
+    }
+    return cell;
+}
+
+- (void)toggleChanged:(UISwitch *)sender {
+    id key = objc_getAssociatedObject(sender, &CodaShelfKeyAssociation);
+    if ([key isKindOfClass:NSString.class] && [key length] > 0) {
+        CodaShelfSetBool(key, sender.isOn);
+    }
+}
+
+@end
+
 #pragma mark - 插件信息
 
-@interface CodaShelfPluginMeta : NSObject
-@property (nonatomic, copy) NSString *key;
-@property (nonatomic, copy) NSString *name;
-@property (nonatomic, copy) NSString *version;
-@property (nonatomic, copy) NSString *repo;
-@property (nonatomic, copy) NSString *summary;
-@end
+/// 从插件自己的二进制里读它写死的仓库地址（形如 github.com/owner/repo），
+/// 这样「检测更新」用的是插件作者自己声明的地址，而不是我们猜的。
+static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
+    static NSMutableDictionary<NSString *, NSString *> *cache = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSMutableDictionary dictionary]; });
+
+    if (fileName.length == 0) return nil;
+    @synchronized (cache) {
+        NSString *cached = cache[fileName];
+        if (cached.length > 0) return [cached isEqualToString:@"-"] ? nil : cached;
+    }
+
+    NSString *path = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:fileName];
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    NSString *found = nil;
+
+    if (data.length > 0) {
+        const char *bytes = data.bytes;
+        NSUInteger length = data.length;
+        const char *needle = "github.com/";
+        const NSUInteger needleLen = 11;
+        for (NSUInteger index = 0; index + needleLen < length; index++) {
+            if (memcmp(bytes + index, needle, needleLen) != 0) continue;
+            NSUInteger cursor = index + needleLen;
+            NSUInteger start = cursor;
+            while (cursor < length) {
+                char ch = bytes[cursor];
+                BOOL allowed = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                               (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.' || ch == '/';
+                if (!allowed) break;
+                cursor++;
+            }
+            if (cursor <= start) continue;
+            NSString *raw = [[NSString alloc] initWithBytes:bytes + start length:cursor - start encoding:NSUTF8StringEncoding];
+            if (raw.length == 0) continue;
+            NSArray<NSString *> *pieces = [raw componentsSeparatedByString:@"/"];
+            if (pieces.count < 2) continue;
+            NSString *owner = pieces[0];
+            NSString *repo = [pieces[1] stringByReplacingOccurrencesOfString:@".git" withString:@""];
+            if (owner.length < 2 || repo.length < 2) continue;
+            found = [NSString stringWithFormat:@"%@/%@", owner, repo];
+            break;
+        }
+    }
+
+    @synchronized (cache) {
+        cache[fileName] = found.length > 0 ? found : @"-";
+    }
+    return found;
+}
 
 @implementation CodaShelfPluginMeta
 @end
@@ -457,15 +578,6 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     NSMutableArray *built = [NSMutableArray array];
 
     // 本包自带的三个功能也作为入口列出来（不带开关，点一下切换状态）。
-    [built addObject:@[
-        [CodaShelfRow switchRow:@"上车自动播放"
-                         detail:@"检测到车机音频输出后自动续播，重启 App 生效"
-                            key:@"AutoplayEnabled"],
-        [CodaShelfRow switchRow:@"灵动岛实时活动"
-                         detail:@"锁屏与灵动岛显示当前播放，点击回到 Coda"
-                            key:@"LiveActivityEnabled"],
-    ]];
-
     NSMutableArray *plugins = [NSMutableArray array];
     for (CodaShelfPluginMeta *meta in [CodaShelf sharedShelf].pluginMetas) {
         CodaShelfRow *row = [CodaShelfRow pluginRow:meta.key];
@@ -476,11 +588,13 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     if (plugins.count > 0) [built addObject:plugins];
 
     [built addObject:@[
-        [CodaShelfRow linkRow:@"检测插件更新" detail:@"联网对比 GitHub 最新版本，有新版可直接跳转下载页"],
+        [CodaShelfRow linkRow:@"检测插件更新" detail:@"按各插件自己的仓库地址对比最新版本，有新版可直接跳转下载页"],
     ]];
 
-    [built addObject:@[[CodaShelfRow linkRow:@"关于插件收纳"
-                                      detail:[NSString stringWithFormat:@"版本 %@", CodaShelfVersion]]]];
+    CodaShelfRow *about = [CodaShelfRow linkRow:[NSString stringWithFormat:@"插件收纳  v%@", CodaShelfVersion]
+                                         detail:@"github.com/lanrenwanji/coda-plugins"];
+    about.repoKey = @"lanrenwanji/coda-plugins";
+    [built addObject:@[about]];
 
     self.sections = built;
 }
@@ -561,10 +675,18 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 
 - (void)checkUpdates {
     NSMutableArray<NSDictionary *> *targets = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
     for (CodaShelfPluginMeta *meta in [CodaShelf sharedShelf].pluginMetas) {
-        [targets addObject:@{@"name": meta.name, @"version": meta.version, @"repo": meta.repo}];
+        if (meta.repo.length == 0 || [seen containsObject:meta.repo]) continue;
+        [seen addObject:meta.repo];
+        NSString *label = meta.name;
+        if ([meta.repo isEqualToString:@"lanrenwanji/coda-plugins"]) label = @"插件合集（含内置插件）";
+        [targets addObject:@{@"name": label, @"version": meta.version, @"repo": meta.repo}];
     }
-    [targets addObject:@{@"name": @"插件收纳", @"version": CodaShelfVersion, @"repo": @"lanrenwanji/coda-plugins"}];
+    if (![seen containsObject:@"lanrenwanji/coda-plugins"]) {
+        [targets addObject:@{@"name": @"插件合集（含内置插件）", @"version": CodaShelfVersion,
+                             @"repo": @"lanrenwanji/coda-plugins"}];
+    }
 
     NSMutableArray<NSDictionary *> *results = [NSMutableArray array];
     dispatch_group_t group = dispatch_group_create();
@@ -656,6 +778,13 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
         return;
     }
 
+    if (row.repoKey.length > 0) {
+        NSString *address = [NSString stringWithFormat:@"https://github.com/%@", row.repoKey];
+        NSURL *url = [NSURL URLWithString:address];
+        if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+        return;
+    }
+
     if ([row.title isEqualToString:@"检测插件更新"]) {
         [self checkUpdates];
         return;
@@ -708,12 +837,29 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 
 - (NSArray *)pluginMetas {
     NSMutableArray *list = [NSMutableArray array];
+
+    CodaShelfPluginMeta *autoplay = [CodaShelfPluginMeta new];
+    autoplay.key = @"上车自动播放";
+    autoplay.name = @"上车自动播放";
+    autoplay.version = CodaShelfVersion;
+    autoplay.repo = @"lanrenwanji/coda-plugins";
+    autoplay.summary = @"检测到车机音频输出后自动续播，点按进入它自己的设置页";
+    [list addObject:autoplay];
+
+    CodaShelfPluginMeta *live = [CodaShelfPluginMeta new];
+    live.key = @"灵动岛实时活动";
+    live.name = @"灵动岛实时活动";
+    live.version = CodaShelfVersion;
+    live.repo = @"lanrenwanji/coda-plugins";
+    live.summary = @"锁屏与灵动岛显示当前播放，点击回到 Coda";
+    [list addObject:live];
+
     if (CodaShelfClassWithSuffix(@"CodaPluginSettingsViewController")) {
         CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
         meta.key = @"CodaTweak";
         meta.name = @"CodaTweak";
         meta.version = @"1.29";
-        meta.repo = @"meizijiu-18/CodaTweak";
+        meta.repo = CodaShelfRepoFromBinary(@"CodaTweak.dylib") ?: @"meizijiu-18/CodaTweak";
         meta.summary = @"网易云 / QQ / 酷狗 / 汽水 / 波点 多平台账号与播放增强";
         [list addObject:meta];
     }
@@ -722,7 +868,7 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
         meta.key = @"歌词增强";
         meta.name = @"歌词增强";
         meta.version = @"1.51";
-        meta.repo = @"GJY1026/coda-lyrics";
+        meta.repo = CodaShelfRepoFromBinary(@"CodaLyricsEnhance.dylib") ?: @"GJY1026/coda-lyrics";
         meta.summary = @"锁屏与灵动岛歌词显示、样式自定义";
         [list addObject:meta];
     }
@@ -730,6 +876,21 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 }
 
 - (UIViewController *)settingsControllerForPlugin:(NSString *)key {
+    if ([key containsString:@"上车自动播放"]) {
+        CodaShelfBuiltinVC *controller = [CodaShelfBuiltinVC new];
+        controller.pluginName = @"上车自动播放";
+        controller.prefKey = @"AutoplayEnabled";
+        controller.explain = @"检测到车机音频输出后自动续播，重启 App 生效。";
+        return controller;
+    }
+    if ([key containsString:@"灵动岛实时活动"]) {
+        CodaShelfBuiltinVC *controller = [CodaShelfBuiltinVC new];
+        controller.pluginName = @"灵动岛实时活动";
+        controller.prefKey = @"LiveActivityEnabled";
+        controller.explain = @"锁屏与灵动岛显示当前播放，点击回到 Coda。";
+        return controller;
+    }
+
     NSString *className = [key containsString:@"歌词"] ? @"LRCPluginSettingsVC" : @"CodaPluginSettingsViewController";
     Class cls = CodaShelfClassWithSuffix(className);
     if (!cls) {
