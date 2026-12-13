@@ -8,10 +8,9 @@
 
 | 插件 | 版本 | 形态 | 作用 | 来源 |
 | --- | --- | --- | --- | --- |
-| **插件收纳** | v2.8 | `CodaPluginShelf.dylib` | 设置页统一入口 + 插件列表 + 联网检测更新 | 本仓库自制 |
-| **上车自动播放** | v1.0 | `CodaAutoPlay.dylib` | 连上车机音区且处于暂停时自动续播 | 本仓库自制 |
-| **灵动岛实时活动** | v1.0 | `CodaLiveActivity.dylib` + `CodaPluginsLiveActivity.appex` | 锁屏 / 灵动岛显示在播歌曲，点击回 App | 本仓库自制 |
-| **快捷指令** | v1.0 | `CodaIntents.dylib` + `Metadata.appintents` | 播放 / 暂停 / 播放暂停 三个后台动作 | 本仓库自制 |
+| **插件收纳** | v2.10 | `CodaPluginShelf.dylib` | 设置页统一入口 + 插件列表 + 联网检测更新 | 本仓库自制 |
+| **车机播放** | v2.10 | `CodaAutoPlay.dylib` + `CodaIntents.dylib` + `Metadata.appintents` | 上车自动续播 + 播放/暂停/播放暂停三个后台动作，收纳里是一个入口、一个页面 | 源自 [xxbcf/Coda](https://github.com/xxbcf/Coda)（`official-live`） |
+| **灵动岛实时活动** | v2.10 | `CodaLiveActivity.dylib` + `CodaPluginsLiveActivity.appex` | 锁屏 / 灵动岛显示在播歌曲，点击回 App | 源自 [xxbcf/Coda](https://github.com/xxbcf/Coda)（`official-live`） |
 | **歌词增强** | v1.51 | `CodaLyricsEnhance.dylib` | 锁屏与播放页歌词、歌词入口 | [GJY1026/coda-lyrics](https://github.com/GJY1026/coda-lyrics) |
 | **CodaTweak** | v1.29 | `CodaTweak.dylib` | 播放页与设置页的一批界面增强 | [meizijiu-18/CodaTweak](https://github.com/meizijiu-18/CodaTweak) |
 
@@ -23,33 +22,37 @@
 
 - 每行第一行是「名称 + 版本」，第二行是该插件的说明；点击进入对应页面，内置插件各有独立设置页。
 - 「检测更新」按每个插件自己的 GitHub 仓库做联网对比，结果是列表页：每行显示「当前 vX · 最新 vY · 可更新 / 已最新」，可更新的行标红、带箭头，点一下跳到该插件的 `releases/latest`。
-- 页面底部居中两行：`插件收纳 v2.8` 与 `github.com/lanrenwanji/coda-plugins`，仓库那行可点。
+- 页面底部居中两行：`插件收纳 v2.10` 与 `github.com/lanrenwanji/coda-plugins`，仓库那行可点。
 - 第三方插件页左上角统一换成文字「返回」。
 
 源码：`Sources/Shelf/CodaPluginShelf.m`。入口标识与清理逻辑：收纳会把歌词增强 / CodaTweak 自绘的入口胶囊（tag `0x2329` / `9001–9004`）以及系统 `leftBarButtonItem` 上的「歌词显示」「x插件」全部拦掉，只留这一颗「插件」按钮，避免设置页左上并排三个胶囊。
 
-## 二、自制插件
+## 二、车机播放（自动播放 + 快捷指令，一个入口一个页面）
 
-### 1. 上车自动播放（CodaAutoPlay）
+这两个能力都来自 [xxbcf/Coda](https://github.com/xxbcf/Coda) 的 `official-live` 分支，本包把它们做成注入版，并在收纳里合成**一个**插件：列表一行「车机播放」，点进去同一页里既有自动续播开关，也有三个快捷指令动作的说明。
+
+### 自动续播（CodaAutoPlay）
 
 - 判断音区：`AVAudioSession.currentRoute` 的 `CarAudio` / `BluetoothA2DP` / `BluetoothHFP` / `BluetoothLE`；用 `MPNowPlayingInfoCenter.nowPlayingInfo` 判断是否已暂停且有曲目。
 - 发命令：私有 `MediaRemote` 的 `MRMediaRemoteSendCommand(kMRPlay)`，由 Coda 自己的远程命令处理器响应。
 - 触发点：冷启动 `didFinishLaunching`、长时间回前台 `didBecomeActive`、`AVAudioSessionRouteChange`。冷启动时连发 6 次、间隔 0.6s 等 `restoreState()` 把队列恢复出来。
 - 源码：`Sources/AutoPlay/CodaAutoPlay.m`（纯 ObjC，不 hook Coda 的 Swift 类）。
 
-### 2. 灵动岛 / 锁屏实时活动（CodaLiveActivity）
+### 快捷指令动作（CodaIntents）
+
+- 三个动作：`CodaPlayIntent` / `CodaPauseIntent` / `CodaPlayPauseIntent`，`openAppWhenRun = false`，后台执行不亮屏。
+- 动作清单是构建期写进 `Metadata.appintents/extract.actionsdata` 的 JSON；dylib 里定义同名同 mangled name 的类型，系统用 `_typeByName` 在进程里就能取到。`CodaIntents.dylib` 与 `Metadata.appintents` **必须成对注入**，缺一个动作就不出现。
+- 动作本体同样走 `MRMediaRemoteSendCommand(0/1/2)`，不依赖 Coda 的 Swift 内部类型。
+- 源码：`Sources/Intents/`。
+
+## 二-B、灵动岛 / 锁屏实时活动（CodaLiveActivity）
+
+同样来自 `xxbcf/Coda` 的 `official-live`，注入版独立成一个插件页。
 
 - 宿主 dylib 每秒读 `MPNowPlayingInfoCenter`：有歌名就 `Activity.request`，元数据变化就 `update`，连续 15 秒无元数据就 `end`。
 - 卡片在 `CodaPluginsLiveActivity.appex`：`ActivityConfiguration(for: CodaPluginsActivityAttributes.self)`，锁屏卡片与灵动岛都挂 `.widgetURL("coda://now-playing")`，点击直接进 Coda。
 - 宿主与扩展共用同一份 `CodaPluginsActivityAttributes.swift`，扩展模块名必须是 `CodaPluginsLiveActivity`，ActivityKit 才认得出同一类型。
 - 源码：`Sources/LiveActivity/`、`Sources/Widget/`。
-
-### 3. 快捷指令（CodaIntents）
-
-- 三个动作：`CodaPlayIntent` / `CodaPauseIntent` / `CodaPlayPauseIntent`，`openAppWhenRun = false`，后台执行不亮屏。
-- 动作清单是构建期写进 `Metadata.appintents/extract.actionsdata` 的 JSON；dylib 里定义同名同 mangled name 的类型，系统用 `_typeByName` 在进程里就能取到。`CodaIntents.dylib` 与 `Metadata.appintents` **必须成对注入**，缺一个动作就不出现。
-- 动作本体同样走 `MRMediaRemoteSendCommand(0/1/2)`，不依赖 Coda 的 Swift 内部类型。设计参考了 [xxbcf/Coda](https://github.com/xxbcf/Coda) `official-live` 分支的 App Intents 实现。
-- 源码：`Sources/Intents/`。
 
 ## 三、第三方插件（收录，版权归原作者）
 
@@ -64,7 +67,7 @@
 
 **整包（推荐）**：Releases 里的 `Coda-0.1.6-Plugins-vN.ipa` 已经注入全部 6 个 dylib + appex + 元数据，TrollStore 直接安装；AltStore / SideStore / Sideloadly 重签时注意保留 `PlugIns/` 嵌套扩展。
 
-**单插件**：Releases 里同时提供自制插件的单个产物（`CodaPluginShelf.dylib`、`CodaAutoPlay.dylib`、`CodaLiveActivity.dylib`、`CodaIntents.dylib`、`CodaPluginsLiveActivity.appex`），自行用 `Scripts/inject.sh` 注入；注入 appex 时 Info.plist 要补 `NSSupportsLiveActivities` 与 `coda://` scheme。
+**单插件**：Releases 里同时提供单个产物（`CodaPluginShelf.dylib`、`CodaAutoPlay.dylib`、`CodaLiveActivity.dylib`、`CodaIntents.dylib`、`CodaPluginsLiveActivity.appex`），自行用 `Scripts/inject.sh` 注入；注入 appex 时 Info.plist 要补 `NSSupportsLiveActivities` 与 `coda://` scheme。
 
 **配置**：把 `Config/CodaPlugins.plist` 放到「文件」App → 我的 iPhone → Coda，键 `AutoplayEnabled`（自动播放）、`LiveActivityEnabled`（实时活动）、`LyricsEnabled`（歌词）等，改完杀掉 App 重开生效。
 
