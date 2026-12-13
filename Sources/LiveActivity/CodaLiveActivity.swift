@@ -27,15 +27,15 @@ final class CodaLiveActivityController {
 
     nonisolated static func registerObservers() {
         let center = NotificationCenter.default
-        let handler: (Notification) -> Void = { _ in
+        let handler: @Sendable (Notification) -> Void = { _ in
             Task { @MainActor in
                 CodaLiveActivityController.shared.startIfNeeded()
             }
         }
         center.addObserver(forName: UIApplication.didFinishLaunchingNotification,
-                           object: nil, queue: .main, usingBlock: handler)
+                           object: nil, queue: .main, using: handler)
         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
-                           object: nil, queue: .main, usingBlock: handler)
+                           object: nil, queue: .main, using: handler)
     }
 
     func startIfNeeded() {

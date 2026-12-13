@@ -87,8 +87,6 @@ static NSTimeInterval CodaLongBackground(void) {
 typedef BOOL (*CodaMRMediaRemoteSendCommand)(int command, NSDictionary *options);
 
 static const int CodaMRPlay = 0;
-static const int CodaMRPause = 1;
-static const int CodaMRToggle = 2;
 
 static CodaMRMediaRemoteSendCommand gSendCommand = NULL;
 
