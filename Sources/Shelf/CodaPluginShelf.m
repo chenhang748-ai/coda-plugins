@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.9";
+static NSString *const CodaShelfVersion = @"2.10";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -470,16 +470,16 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 
 @end
 
-#pragma mark - 快捷指令页面
+#pragma mark - 车机播放页面（自动播放 + 快捷指令 合并）
 
-@interface CodaShelfShortcutsVC : UITableViewController
+@interface CodaShelfCarPlayVC : UITableViewController
 @end
 
-@implementation CodaShelfShortcutsVC
+@implementation CodaShelfCarPlayVC
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"快捷指令";
+    self.title = @"车机播放";
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.tableView.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, CGFLOAT_MIN)];
     self.tableView.sectionHeaderHeight = CGFLOAT_MIN;
@@ -500,35 +500,64 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     }
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 2; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section == 0 ? 3 : 1;
+    if (section == 0) return 1;
+    if (section == 1) return 3;
+    return 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (section == 0) return @"可用动作";
+    if (section == 0) return @"上车自动续播";
+    if (section == 1) return @"快捷指令动作";
+    return @"怎么用";
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 2) return @"两个能力都来自 xxbcf/Coda 的 official-live 分支，本包做成了注入版。";
     return nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    static NSString *reuse = @"CodaShelfShortcutCell";
+    static NSString *reuse = @"CodaShelfCarPlayCell";
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse];
     if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuse];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.accessoryType = UITableViewCellAccessoryNone;
     cell.accessoryView = nil;
+    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
     cell.detailTextLabel.numberOfLines = 0;
     cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
 
-    NSArray<NSString *> *actions = @[@"Coda 播放", @"Coda 暂停", @"Coda 播放/暂停"];
     if (indexPath.section == 0) {
-        cell.textLabel.text = actions[indexPath.row];
-        cell.detailTextLabel.text = @"在快捷指令 App 里搜索这个名字即可添加";
-    } else {
-        cell.textLabel.text = @"怎么用";
-        cell.detailTextLabel.text = @"配合蓝牙或 CarPlay 自动化：上车自动执行「Coda 播放」，App 没开也能唤起。";
+        cell.textLabel.text = @"检测到车机就续播";
+        cell.detailTextLabel.text = @"蓝牙 / CarPlay 接入且播放器处于暂停时，自动续播上次那首。开关重启 App 后完全生效。";
+        UISwitch *toggle = [[UISwitch alloc] init];
+        toggle.on = CodaShelfBool(@"AutoplayEnabled", YES);
+        objc_setAssociatedObject(toggle, &CodaShelfKeyAssociation, @"AutoplayEnabled", OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+        return cell;
     }
+
+    if (indexPath.section == 1) {
+        NSArray<NSString *> *actions = @[@"Coda 播放", @"Coda 暂停", @"Coda 播放/暂停"];
+        cell.textLabel.text = actions[indexPath.row];
+        cell.detailTextLabel.text = @"后台执行，不亮屏；在快捷指令 App 里搜索这个名字添加";
+        return cell;
+    }
+
+    cell.textLabel.text = @"蓝牙 / CarPlay 自动化";
+    cell.detailTextLabel.text = @"触发条件选车机蓝牙接入，动作选「Coda 播放」，关掉「运行前询问」，上车即续播。";
     return cell;
+}
+
+- (void)toggleChanged:(UISwitch *)sender {
+    id key = objc_getAssociatedObject(sender, &CodaShelfKeyAssociation);
+    if ([key isKindOfClass:NSString.class] && [key length] > 0) {
+        CodaShelfSetBool(key, sender.isOn);
+    }
 }
 
 @end
@@ -1119,29 +1148,21 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
 - (NSArray *)pluginMetas {
     NSMutableArray *list = [NSMutableArray array];
 
-    CodaShelfPluginMeta *autoplay = [CodaShelfPluginMeta new];
-    autoplay.key = @"上车自动播放";
-    autoplay.name = @"上车自动播放";
-    autoplay.version = CodaShelfVersion;
-    autoplay.repo = @"lanrenwanji/coda-plugins";
-    autoplay.summary = @"检测到车机音频输出后自动续播，点按进入它自己的设置页";
-    [list addObject:autoplay];
+    CodaShelfPluginMeta *car = [CodaShelfPluginMeta new];
+    car.key = @"车机播放";
+    car.name = @"车机播放";
+    car.version = CodaShelfVersion;
+    car.repo = @"lanrenwanji/coda-plugins";
+    car.summary = @"上车自动续播 + 播放/暂停/播放暂停三个快捷指令动作（源自 xxbcf/Coda）";
+    [list addObject:car];
 
     CodaShelfPluginMeta *live = [CodaShelfPluginMeta new];
     live.key = @"灵动岛实时活动";
     live.name = @"灵动岛实时活动";
     live.version = CodaShelfVersion;
     live.repo = @"lanrenwanji/coda-plugins";
-    live.summary = @"锁屏与灵动岛显示当前播放，点击回到 Coda";
+    live.summary = @"锁屏与灵动岛显示当前播放，点击回到 Coda（源自 xxbcf/Coda）";
     [list addObject:live];
-
-    CodaShelfPluginMeta *shortcuts = [CodaShelfPluginMeta new];
-    shortcuts.key = @"快捷指令";
-    shortcuts.name = @"快捷指令";
-    shortcuts.version = CodaShelfVersion;
-    shortcuts.repo = @"lanrenwanji/coda-plugins";
-    shortcuts.summary = @"播放 / 暂停 / 播放暂停 三个动作，可在快捷指令 App 搜索 Coda 添加";
-    [list addObject:shortcuts];
 
     if (CodaShelfClassWithSuffix(@"CodaPluginSettingsViewController")) {
         CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
@@ -1165,15 +1186,8 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
 }
 
 - (UIViewController *)settingsControllerForPlugin:(NSString *)key {
-    if ([key containsString:@"快捷指令"]) {
-        return [CodaShelfShortcutsVC new];
-    }
-    if ([key containsString:@"上车自动播放"]) {
-        CodaShelfBuiltinVC *controller = [CodaShelfBuiltinVC new];
-        controller.pluginName = @"上车自动播放";
-        controller.prefKey = @"AutoplayEnabled";
-        controller.explain = @"检测到车机音频输出后自动续播，重启 App 生效。";
-        return controller;
+    if ([key containsString:@"车机播放"]) {
+        return [CodaShelfCarPlayVC new];
     }
     if ([key containsString:@"灵动岛实时活动"]) {
         CodaShelfBuiltinVC *controller = [CodaShelfBuiltinVC new];
