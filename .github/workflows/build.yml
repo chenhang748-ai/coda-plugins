@@ -33,6 +33,25 @@ jobs:
           fi
           tail -n 40 build.log
 
+      - name: 探测 const values 输出
+        run: |
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          mkdir -p build/cv
+          echo "== A: 分开传参 + .swiftconstvalues =="
+          swiftc -target arm64-apple-ios16.2 -sdk "$SDK" -O -swift-version 5 -module-name CodaIOS \
+            -parse-as-library -c Sources/Intents/CodaIntents.swift -o build/cv/a.o \
+            -Xfrontend -emit-const-values-path -Xfrontend "$PWD/build/cv/a.swiftconstvalues" 2>&1 | tail -n 5 || true
+          echo "== B: = 形式 =="
+          swiftc -target arm64-apple-ios16.2 -sdk "$SDK" -O -swift-version 5 -module-name CodaIOS \
+            -parse-as-library -c Sources/Intents/CodaIntents.swift -o build/cv/b.o \
+            -Xfrontend -emit-const-values-path=$PWD/build/cv/b.swiftconstvalues 2>&1 | tail -n 5 || true
+          echo "== C: 直接给 driver =="
+          swiftc -target arm64-apple-ios16.2 -sdk "$SDK" -O -swift-version 5 -module-name CodaIOS \
+            -parse-as-library -c Sources/Intents/CodaIntents.swift -o build/cv/c.o \
+            -emit-const-values-path "$PWD/build/cv/c.swiftconstvalues" 2>&1 | tail -n 5 || true
+          echo "== 产物 =="
+          find build/cv -type f -exec ls -l {} \; || true
+          for f in build/cv/*.swiftconstvalues; do echo "--- $f"; head -c 500 "$f"; echo; done
       - name: 校验意图元数据
         run: |
           echo "--- .o 里的意图类型符号"
