@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.25";
+static NSString *const CodaShelfVersion = @"2.26";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1713,9 +1713,8 @@ static BOOL CodaShelfSetActiveHook(id self, SEL _cmd, BOOL active, NSError **err
     Class *classes = objc_copyClassList(&count);
     for (unsigned int index = 0; index < count; index++) {
         Class cls = classes[index];
-        NSString *name = NSStringFromClass(cls);
-        if (![name containsString:@"Player"] && ![name containsString:@"Playback"]) continue;
         if (![cls instancesRespondToSelector:@selector(pause)]) continue;
+        if (![cls instancesRespondToSelector:@selector(play)]) continue;
         Method method = class_getInstanceMethod(cls, @selector(pause));
         if (!method) continue;
         NSMutableDictionary *map = objc_getAssociatedObject(cls, &CodaShelfPauseMapKey);
