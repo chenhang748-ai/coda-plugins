@@ -91,9 +91,9 @@ Sources/Shelf/CodaPluginShelf.m:1190:5: warning: property access result unused -
       |         ~~~~~~~~~~~~~~~~
  1201 |     }].resume;
       |     ~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:1611:31: error: use of undeclared identifier 'MPNowPlayingInfoCenterPropertyPlaybackDuration'; did you mean 'MPNowPlayingInfoPropertyPlaybackRate'?
- 1611 |     NSNumber *duration = info[MPNowPlayingInfoCenterPropertyPlaybackDuration];
-      |                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Sources/Shelf/CodaPluginShelf.m:1611:31: error: use of undeclared identifier 'MPNowPlayingInfoPropertyPlaybackDuration'; did you mean 'MPNowPlayingInfoPropertyPlaybackRate'?
+ 1611 |     NSNumber *duration = info[MPNowPlayingInfoPropertyPlaybackDuration];
+      |                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       |                               MPNowPlayingInfoPropertyPlaybackRate
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/MediaPlayer.framework/Headers/MPNowPlayingInfoCenter.h:86:28: note: 'MPNowPlayingInfoPropertyPlaybackRate' declared here
    86 | MP_EXTERN NSString * const MPNowPlayingInfoPropertyPlaybackRate MP_API(ios(5.0), macos(10.12.2), watchos(5.0)); // NSNumber (double)
