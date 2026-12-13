@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.1";
+static NSString *const CodaShelfVersion = @"2.2";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -279,6 +279,72 @@ static void CodaShelfInstallAddSubviewHook(void) {
     if (!method) return;
     CodaShelfOriginalAddSubview = method_getImplementation(method);
     method_setImplementation(method, (IMP)CodaShelfAddSubviewHook);
+}
+
+#pragma mark - 左导航栏按钮拦截（歌词增强走的是系统 UIBarButtonItem 这条路）
+
+static BOOL CodaShelfItemIsForeign(UIBarButtonItem *item) {
+    if (!item) return NO;
+    NSString *title = item.title ?: @"";
+    if ([title isEqualToString:@"歌词显示"] || [title isEqualToString:@"插件"] ||
+        [title isEqualToString:@"x插件"]) return YES;
+    UIView *custom = item.customView;
+    if (custom) {
+        if (CodaShelfIsForeignTag(custom.tag)) return YES;
+        if (CodaShelfViewIsForeignEntry(custom)) return YES;
+    }
+    return NO;
+}
+
+static IMP CodaShelfOriginalSetLeftItem = NULL;
+static IMP CodaShelfOriginalSetLeftItems = NULL;
+
+static void CodaShelfSetLeftItemHook(UINavigationItem *self, SEL _cmd, UIBarButtonItem *item) {
+    if (CodaShelfItemIsForeign(item)) item = nil;
+    ((void (*)(id, SEL, UIBarButtonItem *))CodaShelfOriginalSetLeftItem)(self, _cmd, item);
+}
+
+static void CodaShelfSetLeftItemsHook(UINavigationItem *self, SEL _cmd, NSArray<UIBarButtonItem *> *items) {
+    NSMutableArray<UIBarButtonItem *> *kept = [NSMutableArray array];
+    for (UIBarButtonItem *item in items) {
+        if (!CodaShelfItemIsForeign(item)) [kept addObject:item];
+    }
+    ((void (*)(id, SEL, NSArray *))CodaShelfOriginalSetLeftItems)(self, _cmd, kept.count > 0 ? kept : nil);
+}
+
+static void CodaShelfInstallLeftItemHook(void) {
+    if (CodaShelfOriginalSetLeftItem && CodaShelfOriginalSetLeftItems) return;
+    Class cls = UINavigationItem.class;
+    if (!CodaShelfOriginalSetLeftItem) {
+        Method m = class_getInstanceMethod(cls, @selector(setLeftBarButtonItem:));
+        if (m) {
+            CodaShelfOriginalSetLeftItem = method_getImplementation(m);
+            method_setImplementation(m, (IMP)CodaShelfSetLeftItemHook);
+        }
+    }
+    if (!CodaShelfOriginalSetLeftItems) {
+        Method m = class_getInstanceMethod(cls, @selector(setLeftBarButtonItems:));
+        if (m) {
+            CodaShelfOriginalSetLeftItems = method_getImplementation(m);
+            method_setImplementation(m, (IMP)CodaShelfSetLeftItemsHook);
+        }
+    }
+}
+
+static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
+    if (!item) return;
+    NSArray<UIBarButtonItem *> *lefts = item.leftBarButtonItems;
+    if (lefts.count > 0) {
+        NSMutableArray<UIBarButtonItem *> *kept = [NSMutableArray array];
+        for (UIBarButtonItem *one in lefts) {
+            if (!CodaShelfItemIsForeign(one)) [kept addObject:one];
+        }
+        if (kept.count != lefts.count) {
+            item.leftBarButtonItems = kept.count > 0 ? kept : nil;
+        }
+    } else if (CodaShelfItemIsForeign(item.leftBarButtonItem)) {
+        item.leftBarButtonItem = nil;
+    }
 }
 
 @interface CodaShelf : NSObject
@@ -588,18 +654,20 @@ static void CodaShelfHideView(UIView *view) {
         if (CodaShelfIsOurs(view)) continue;
         if (view == bar || [bar isDescendantOfView:view]) continue; // 这是导航栏或它的祖先
 
-        CGRect rectInBar = [bar convertRect:view.bounds fromView:view];
-        if (rectInBar.size.width <= 0 || rectInBar.size.height <= 0) continue;
-        CGFloat midY = CGRectGetMidY(rectInBar);
-        if (midY < bandTop || midY > bandBottom) continue;
-        if (CGRectGetMinX(rectInBar) >= leftLimit) continue;
-
-        BOOL byTag = CodaShelfIsForeignTag(view.tag);
         NSString *text = CodaShelfTitleOf(view);
-        if ([text containsString:@"完成"] || [text containsString:@"取消"] ||
-            [text containsString:@"返回"] || [text containsString:@"关闭"]) continue;
-        BOOL byText = text.length > 0 && ([text containsString:@"插件"] || [text containsString:@"歌词"]);
-        if (!byTag && !byText) continue;
+        BOOL byTag = CodaShelfIsForeignTag(view.tag);
+        BOOL byText = text.length > 0 &&
+            ([text isEqualToString:@"歌词显示"] || [text isEqualToString:@"插件"] || [text isEqualToString:@"x插件"]);
+
+        // 按 tag 的入口不论位置一律隐掉；按文字的只在导航栏那一带处理，避免误伤正文。
+        if (!byTag) {
+            if (!byText) continue;
+            CGRect rectInBar = [bar convertRect:view.bounds fromView:view];
+            if (rectInBar.size.width <= 0 || rectInBar.size.height <= 0) continue;
+            CGFloat midY = CGRectGetMidY(rectInBar);
+            if (midY < bandTop || midY > bandBottom) continue;
+            if (CGRectGetMinX(rectInBar) >= leftLimit) continue;
+        }
 
         UIView *pill = view.superview;
         BOOL pillOK = pill && pill != bar && !CodaShelfIsOurs(pill)
@@ -607,7 +675,9 @@ static void CodaShelfHideView(UIView *view) {
 
         UIView *slot = pillOK ? pill : view;
         CGRect slotRect = [bar convertRect:slot.bounds fromView:slot];
-        if (!self.hasPillRect && slotRect.size.width > 0) {
+        CGFloat slotMidY = CGRectGetMidY(slotRect);
+        if (!self.hasPillRect && slotRect.size.width > 0 &&
+            slotMidY >= bandTop && slotMidY <= 44.0) {
             self.lastPillRectInBar = slotRect;
             self.hasPillRect = YES;
         }
@@ -729,17 +799,22 @@ static void CodaShelfHideView(UIView *view) {
 
     CGRect barFrame = [host convertRect:bar.bounds fromView:bar];
 
-    CGRect frame;
-    if (self.hasPillRect && self.lastPillRectInBar.size.height > 0) {
+    // 固定贴在导航栏左上角的那一横条里，和「完成」同一条基线，不再跟着可能误判的胶囊跑。
+    CGFloat barH = barFrame.size.height;
+    CGFloat lineH = MIN(barH, 44.0);
+    CGFloat buttonH = 34.0;
+    CGFloat originY = barFrame.origin.y + MAX((lineH - buttonH) / 2.0, 2.0);
+    CGRect frame = CGRectMake(barFrame.origin.x + 16.0, originY, 84.0, buttonH);
+
+    // 如果这次真的量到了入口胶囊，就顺手对齐它的高度和左缘。
+    if (self.hasPillRect && self.lastPillRectInBar.size.height > 6 &&
+        self.lastPillRectInBar.size.height < 40 &&
+        CGRectGetMidY(self.lastPillRectInBar) < 44.0) {
         CGRect pill = self.lastPillRectInBar;
-        frame = CGRectMake(barFrame.origin.x + pill.origin.x,
-                           barFrame.origin.y + pill.origin.y,
+        frame = CGRectMake(barFrame.origin.x + MAX(pill.origin.x, 12.0),
+                           barFrame.origin.y + MAX(pill.origin.y, 2.0),
                            MIN(MAX(pill.size.width, 72), 92),
-                           pill.size.height);
-    } else {
-        frame = CGRectMake(barFrame.origin.x + 16,
-                           barFrame.origin.y + 4,
-                           84, 34);
+                           MIN(MAX(pill.size.height, 30), 36));
     }
 
     if (button.superview != host) {
@@ -809,6 +884,10 @@ static void CodaShelfHideView(UIView *view) {
         return;
     }
 
+    // 每次量入口都重新来，避免沿用上一页的旧位置把按钮越推越低。
+    self.hasPillRect = NO;
+    self.lastPillRectInBar = CGRectZero;
+    CodaShelfScrubNavigationItem(bar.topItem);
     [self stripForeignEntriesFromBar:bar];
     [self mountEntryOnBar:bar];
 }
@@ -819,6 +898,7 @@ __attribute__((constructor))
 static void CodaShelfInitialize(void) {
     @autoreleasepool {
         CodaShelfInstallAddSubviewHook();
+        CodaShelfInstallLeftItemHook();
         dispatch_async(dispatch_get_main_queue(), ^{
             [[CodaShelf sharedShelf] start];
         });
