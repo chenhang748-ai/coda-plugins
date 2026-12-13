@@ -35,12 +35,12 @@ jobs:
 
       - name: 探测 AppIntents 元数据生成
         run: |
-          echo "=== help ==="
-          xcrun appintentsmetadataprocessor --help 2>&1 | head -n 60 || true
-
           TOOLCHAIN="$(xcode-select -p)"
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-          echo "=== 从 dylib 提取 ==="
+          mkdir -p build/apx
+          echo "$PWD/Sources/Intents/CodaIntents.swift" > build/apx/sources.txt
+          : > build/apx/const-vals.txt
+          : > build/apx/metadata.txt
           xcrun appintentsmetadataprocessor \
             --toolchain-dir "$TOOLCHAIN" \
             --module-name CodaIOS \
@@ -51,13 +51,17 @@ jobs:
             --bundle-identifier wow.caicai.coda \
             --output build/gen-metadata \
             --target-triple arm64-apple-ios16.2 \
+            --source-file-list build/apx/sources.txt \
+            --swift-const-vals-list build/apx/const-vals.txt \
+            --metadata-file-list build/apx/metadata.txt \
             --binary-file build/CodaIntents.dylib \
             --compile-time-extraction \
             --deployment-aware-processing \
-            2>&1 | tail -n 25 || true
+            --force \
+            2>&1 | tail -n 30 || true
           echo "=== 结果 ==="
           ls -la build/gen-metadata 2>/dev/null || echo "没有产物"
-          cat build/gen-metadata/extract.actionsdata 2>/dev/null | head -c 1200 || true
+          python3 -c "import json;m=json.load(open('build/gen-metadata/extract.actionsdata'));print({k:v['mangledTypeName'] for k,v in m['actions'].items()})" 2>/dev/null || cat build/gen-metadata/extract.actionsdata 2>/dev/null | head -c 600 || true
 
       - name: 校验产物
         run: |
@@ -69,6 +73,7 @@ jobs:
           echo "--- 意图符号"
           nm -arch arm64 build/CodaIntents.dylib | grep -E 'IntentV|AppShortcutsV' | head -n 20
           echo "--- 元数据里的 mangled name"
+          if [ -f build/Metadata.appintents/extract.actionsdata ]; then
           python3 - <<'PY'
           import json
           meta = json.load(open("build/Metadata.appintents/extract.actionsdata"))
@@ -76,6 +81,9 @@ jobs:
               print(key, "->", entry["mangledTypeName"])
           print("shortcut provider ->", meta["autoShortcutProviderMangledName"])
           PY
+          else
+            echo "（本次由 appintentsmetadataprocessor 生成，见上一步）"
+          fi
 
       - name: 记录失败日志
         if: failure()
