@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.30";
+static NSString *const CodaShelfVersion = @"2.31";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1693,6 +1693,21 @@ static BOOL CodaShelfPlayingNow(void) {
     return duration.doubleValue > 0;
 }
 
+/// 锁屏暂停后，用 MediaRemote 给系统发一次 play，把歌接回来。
+/// 这比在任意类上挂 pause 钩子安全得多，也是「熄屏守护」真正兜底的一步。
+typedef BOOL (*CodaShelfMediaRemoteSend)(int, NSDictionary *);
+static CodaShelfMediaRemoteSend CodaShelfSendCommand = NULL;
+
+static void CodaShelfSendPlayCommand(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        void *handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY);
+        if (handle) CodaShelfSendCommand = (CodaShelfMediaRemoteSend)dlsym(handle, "MRMediaRemoteSendCommand");
+        if (!CodaShelfSendCommand) NSLog(@"[CodaShelf] MediaRemote 不可用");
+    });
+    if (CodaShelfSendCommand) CodaShelfSendCommand(0, nil);
+}
+
 static BOOL CodaShelfShouldHoldPause(void) {
     if (!CodaShelfAppBackgrounded) return NO;
     if (CACurrentMediaTime() - CodaShelfBackgroundedAt > 6.0) return NO;
@@ -1745,6 +1760,16 @@ static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSSt
         CodaShelfAppBackgrounded = YES;
         CodaShelfBackgroundedAt = CACurrentMediaTime();
         [weakSelf activatePlaybackSession];
+        if (!CodaShelfBool(@"KeepPlayingWhenLocked", YES)) return;
+        if (!CodaShelfPlayingNow()) return;
+        // 锁屏后连补几次 play：Coda 真暂停了也能被拉回来，多试几次覆盖播控延迟。
+        for (int attempt = 0; attempt < 4; attempt++) {
+            NSTimeInterval when = 0.6 + attempt * 1.2;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(when * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                if (CodaShelfBool(@"KeepPlayingWhenLocked", YES)) CodaShelfSendPlayCommand();
+            });
+        }
     }];
     [center addObserverForName:UIApplicationWillEnterForegroundNotification
                         object:nil
