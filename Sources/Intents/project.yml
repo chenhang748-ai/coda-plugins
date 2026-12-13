@@ -11,6 +11,7 @@ targets:
     platform: iOS
     sources:
       - CodaIntents.swift
+      - StubMain.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: wow.caicai.coda
