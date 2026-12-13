@@ -33,6 +33,16 @@ jobs:
           fi
           tail -n 40 build.log
 
+      - name: 编译歌词增强（上游 coda-lyrics 最新源码）
+        run: |
+          brew install ldid || true
+          git clone --depth 1 https://github.com/GJY1026/coda-lyrics lyrics-src
+          cd lyrics-src
+          chmod +x build.sh
+          ./build.sh dev
+          cp build/dev/CodaLyrics.dylib ../build/CodaLyricsEnhance.dylib
+          file ../build/CodaLyricsEnhance.dylib
+
       - name: 校验意图元数据
         run: |
           echo "--- .o 里的意图类型符号"
@@ -88,4 +98,5 @@ jobs:
             build/CodaPluginShelf.dylib
             build/CodaPluginsLiveActivity.appex
             build/Metadata.appintents
+            build/CodaLyricsEnhance.dylib
             build/gen-metadata
