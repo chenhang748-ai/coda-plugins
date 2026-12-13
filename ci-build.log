@@ -27,31 +27,114 @@ Sources/Shelf/CodaPluginShelf.m:94:16: warning: 'windows' is deprecated: first d
 /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
   109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
       |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:269:28: error: unknown receiver 'CodaShelf'; did you mean 'CodaShelfRow'?
-  269 |     for (NSString *key in [CodaShelf sharedShelf].installedPlugins) {
-      |                            ^~~~~~~~~
-      |                            CodaShelfRow
-Sources/Shelf/CodaPluginShelf.m:196:12: note: 'CodaShelfRow' declared here
-  196 | @interface CodaShelfRow : NSObject
-      |            ^
-Sources/Shelf/CodaPluginShelf.m:269:38: error: no known class method for selector 'sharedShelf'
-  269 |     for (NSString *key in [CodaShelf sharedShelf].installedPlugins) {
-      |                                      ^~~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:269:51: error: property 'installedPlugins' not found on object of type 'id'
-  269 |     for (NSString *key in [CodaShelf sharedShelf].installedPlugins) {
-      |                                                   ^
-Sources/Shelf/CodaPluginShelf.m:367:42: error: unknown receiver 'CodaShelf'; did you mean 'CodaShelfRow'?
-  367 |         UIViewController *controller = [[CodaShelf sharedShelf] settingsControllerForPlugin:row.pluginKey];
-      |                                          ^~~~~~~~~
-      |                                          CodaShelfRow
-Sources/Shelf/CodaPluginShelf.m:196:12: note: 'CodaShelfRow' declared here
-  196 | @interface CodaShelfRow : NSObject
-      |            ^
-Sources/Shelf/CodaPluginShelf.m:367:52: error: no known class method for selector 'sharedShelf'
-  367 |         UIViewController *controller = [[CodaShelf sharedShelf] settingsControllerForPlugin:row.pluginKey];
-      |                                                    ^~~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:367:65: error: no known instance method for selector 'settingsControllerForPlugin:'
-  367 |         UIViewController *controller = [[CodaShelf sharedShelf] settingsControllerForPlugin:row.pluginKey];
-      |                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~
-2 warnings and 6 errors generated.
+Sources/Shelf/CodaPluginShelf.m:181:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
+  181 |     for (UIWindow *window in app.windows) {
+      |                                  ^
+/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
+  109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      |                                                              ^
+Sources/Shelf/CodaPluginShelf.m:527:17: warning: cannot find interface declaration for 'CodaShelfPluginMeta'
+  527 | @implementation CodaShelfPluginMeta
+      |                 ^
+Sources/Shelf/CodaPluginShelf.m:527:17: warning: class 'CodaShelfPluginMeta' defined without specifying a base class [-Wobjc-root-class]
+Sources/Shelf/CodaPluginShelf.m:527:36: note: add a super class to fix this problem
+  527 | @implementation CodaShelfPluginMeta
+      |                                    ^
+      |                                     : NSObject 
+Sources/Shelf/CodaPluginShelf.m:583:58: error: property 'key' not found on object of type 'CodaShelfPluginMeta *'
+  583 |         CodaShelfRow *row = [CodaShelfRow pluginRow:meta.key];
+      |                                                          ^
+Sources/Shelf/CodaPluginShelf.m:584:65: error: property 'name' not found on object of type 'CodaShelfPluginMeta *'
+  584 |         row.title = [NSString stringWithFormat:@"%@  v%@", meta.name, meta.version];
+      |                                                                 ^
+Sources/Shelf/CodaPluginShelf.m:584:76: error: property 'version' not found on object of type 'CodaShelfPluginMeta *'
+  584 |         row.title = [NSString stringWithFormat:@"%@  v%@", meta.name, meta.version];
+      |                                                                            ^
+Sources/Shelf/CodaPluginShelf.m:584:60: warning: format specifies type 'id' but the argument has type '<dependent type>' [-Wformat]
+  584 |         row.title = [NSString stringWithFormat:@"%@  v%@", meta.name, meta.version];
+      |                                                  ~~        ^~~~~~~~~
+Sources/Shelf/CodaPluginShelf.m:584:71: warning: format specifies type 'id' but the argument has type '<dependent type>' [-Wformat]
+  584 |         row.title = [NSString stringWithFormat:@"%@  v%@", meta.name, meta.version];
+      |                                                       ~~              ^~~~~~~~~~~~
+Sources/Shelf/CodaPluginShelf.m:585:27: error: property 'summary' not found on object of type 'CodaShelfPluginMeta *'
+  585 |         row.detail = meta.summary;
+      |                           ^
+Sources/Shelf/CodaPluginShelf.m:680:18: error: property 'repo' not found on object of type 'CodaShelfPluginMeta *'
+  680 |         if (meta.repo.length == 0 || [seen containsObject:meta.repo]) continue;
+      |                  ^
+Sources/Shelf/CodaPluginShelf.m:680:64: error: property 'repo' not found on object of type 'CodaShelfPluginMeta *'
+  680 |         if (meta.repo.length == 0 || [seen containsObject:meta.repo]) continue;
+      |                                                                ^
+Sources/Shelf/CodaPluginShelf.m:681:30: error: property 'repo' not found on object of type 'CodaShelfPluginMeta *'
+  681 |         [seen addObject:meta.repo];
+      |                              ^
+Sources/Shelf/CodaPluginShelf.m:682:32: error: property 'name' not found on object of type 'CodaShelfPluginMeta *'
+  682 |         NSString *label = meta.name;
+      |                                ^
+Sources/Shelf/CodaPluginShelf.m:683:19: error: property 'repo' not found on object of type 'CodaShelfPluginMeta *'
+  683 |         if ([meta.repo isEqualToString:@"lanrenwanji/coda-plugins"]) label = @"插件合集（含内置插件）";
+      |                   ^
+Sources/Shelf/CodaPluginShelf.m:684:63: error: property 'version' not found on object of type 'CodaShelfPluginMeta *'
+  684 |         [targets addObject:@{@"name": label, @"version": meta.version, @"repo": meta.repo}];
+      |                                                               ^
+Sources/Shelf/CodaPluginShelf.m:684:86: error: property 'repo' not found on object of type 'CodaShelfPluginMeta *'
+  684 |         [targets addObject:@{@"name": label, @"version": meta.version, @"repo": meta.repo}];
+      |                                                                                      ^
+Sources/Shelf/CodaPluginShelf.m:700:9: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
+  700 |         [[NSURLSession sharedSession] dataTaskWithRequest:request
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  701 |                                         completionHandler:^(NSData *data, __unused NSURLResponse *response, __unused NSError *error) {
+      |                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  702 |             NSString *latest = nil;
+      |             ~~~~~~~~~~~~~~~~~~~~~~~
+  703 |             if (data.length > 0) {
+      |             ~~~~~~~~~~~~~~~~~~~~~~
+  704 |                 id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  705 |                 if ([json isKindOfClass:NSDictionary.class]) {
+      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  706 |                     latest = ((NSDictionary *)json)[@"tag_name"];
+      |                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  707 |                 }
+      |                 ~
+  708 |             }
+      |             ~
+  709 |             @synchronized (results) {
+      |             ~~~~~~~~~~~~~~~~~~~~~~~~~
+  710 |                 [results addObject:@{@"name": target[@"name"], @"repo": target[@"repo"],
+      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  711 |                                      @"current": target[@"version"], @"latest": latest ?: @""}];
+      |                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  712 |             }
+      |             ~
+  713 |             dispatch_group_leave(group);
+      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  714 |         }].resume;
+      |         ~~~~~~~~~
+Sources/Shelf/CodaPluginShelf.m:841:58: error: no known class method for selector 'new'
+  841 |     CodaShelfPluginMeta *autoplay = [CodaShelfPluginMeta new];
+      |                                                          ^~~
+Sources/Shelf/CodaPluginShelf.m:842:14: error: property 'key' not found on object of type 'CodaShelfPluginMeta *'
+  842 |     autoplay.key = @"上车自动播放";
+      |              ^
+Sources/Shelf/CodaPluginShelf.m:843:14: error: property 'name' not found on object of type 'CodaShelfPluginMeta *'
+  843 |     autoplay.name = @"上车自动播放";
+      |              ^
+Sources/Shelf/CodaPluginShelf.m:844:14: error: property 'version' not found on object of type 'CodaShelfPluginMeta *'
+  844 |     autoplay.version = CodaShelfVersion;
+      |              ^
+Sources/Shelf/CodaPluginShelf.m:845:14: error: property 'repo' not found on object of type 'CodaShelfPluginMeta *'
+  845 |     autoplay.repo = @"lanrenwanji/coda-plugins";
+      |              ^
+Sources/Shelf/CodaPluginShelf.m:846:14: error: property 'summary' not found on object of type 'CodaShelfPluginMeta *'
+  846 |     autoplay.summary = @"检测到车机音频输出后自动续播，点按进入它自己的设置页";
+      |              ^
+Sources/Shelf/CodaPluginShelf.m:849:54: error: no known class method for selector 'new'
+  849 |     CodaShelfPluginMeta *live = [CodaShelfPluginMeta new];
+      |                                                      ^~~
+Sources/Shelf/CodaPluginShelf.m:850:10: error: property 'key' not found on object of type 'CodaShelfPluginMeta *'
+  850 |     live.key = @"灵动岛实时活动";
+      |          ^
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+8 warnings and 20 errors generated.
 make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginShelf.dylib] Error 1
