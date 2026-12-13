@@ -431,7 +431,7 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return 1; }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 1) return @"这个页面由插件合集提供，与插件收纳共用同一份配置。";
+    if (section == 1) return @"这个页面由插件收纳提供，与插件收纳共用同一份配置。";
     return nil;
 }
 
