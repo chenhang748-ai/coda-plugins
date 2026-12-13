@@ -17,7 +17,7 @@ dylibs: $(BUILD)/CodaAutoPlay.dylib $(BUILD)/CodaLiveActivity.dylib
 
 $(BUILD)/CodaAutoPlay.dylib: Sources/AutoPlay/CodaAutoPlay.m | $(BUILD)
 	clang $(CFLAGS) -dynamiclib \
-		-framework Foundation -framework UIKit -framework AVFoundation -framework MediaPlayer \
+		-framework Foundation -framework UIKit -framework AVFoundation -framework MediaPlayer -framework QuartzCore \
 		-install_name @rpath/CodaAutoPlay.dylib \
 		-o $@ $<
 
