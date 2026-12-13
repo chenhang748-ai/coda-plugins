@@ -8,7 +8,7 @@ SWIFTFLAGS := -target $(TARGET) -sdk $(SDK) -O -swift-version 5
 
 .PHONY: all dylibs widget intents clean
 
-all: dylibs widget intents
+all: dylibs widget intents metadata
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -35,8 +35,6 @@ $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttribu
 		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
 
 intents: $(BUILD)/CodaIntents.dylib
-	python3 Scripts/gen_intents_metadata.py $(BUILD)/CodaIntents.o \
-		Resources/Metadata.appintents $(BUILD)/Metadata.appintents
 
 # 先编成 .o 再链接：可重定位文件里保留了私有符号，
 # nm 能读到 Swift 真实的 mangled name（链接后的 dylib 会被 strip 掉）。
@@ -49,6 +47,21 @@ $(BUILD)/CodaIntents.dylib: $(BUILD)/CodaIntents.o
 	swiftc $(SWIFTFLAGS) -emit-library -o $@ $(BUILD)/CodaIntents.o \
 		-framework AppIntents -framework MediaPlayer -framework AVFoundation -framework UIKit \
 		-Xlinker -install_name -Xlinker @rpath/CodaIntents.dylib
+
+# 用 Xcode 的 appintentsmetadataprocessor 生成动作清单：
+# 直接手写 mangled name 不可靠（Swift 的编码随编译上下文变化），
+# 所以让 Xcode 编一个只含同一份源码的壳 App，取它产出的 Metadata.appintents。
+metadata:
+	cd Sources/Intents && xcodegen generate
+	xcodebuild -project Sources/Intents/CodaIntentsStub.xcodeproj \
+		-scheme CodaIntentsStub \
+		-configuration Release \
+		-sdk iphoneos \
+		-derivedDataPath $(BUILD)/DerivedIntents \
+		CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+		build
+	rm -rf $(BUILD)/Metadata.appintents
+	cp -R $(BUILD)/DerivedIntents/Build/Products/Release-iphoneos/CodaIOS.app/Metadata.appintents $(BUILD)/
 
 widget:
 	cd Sources/Widget && xcodegen generate

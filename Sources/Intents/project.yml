@@ -1,0 +1,25 @@
+name: CodaIntentsStub
+options:
+  bundleIdPrefix: wow.caicai.coda
+  deploymentTarget:
+    iOS: "16.2"
+  createIntermediateGroups: true
+
+targets:
+  CodaIntentsStub:
+    type: application
+    platform: iOS
+    sources:
+      - CodaIntents.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: wow.caicai.coda
+        # 模块名必须和注入的 dylib 一致，元数据里的完全限定名才对得上
+        PRODUCT_MODULE_NAME: CodaIOS
+        PRODUCT_NAME: CodaIOS
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
