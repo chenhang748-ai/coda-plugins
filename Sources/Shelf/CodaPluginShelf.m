@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.32";
+static NSString *const CodaShelfVersion = @"2.33";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1736,6 +1736,127 @@ static BOOL CodaShelfShouldHoldPause(void) {
     return YES;
 }
 
+#pragma mark 音效 EQ 摘链
+
+/// CodaAudioFX 会把 AVAudioUnitEQ 节点串进播放引擎（播放节点 → EQ → 输出）。
+/// iOS 锁屏会回收音频资源，带效果节点的图重建失败，引擎直接停掉，表现就是「息屏暂停」。
+/// 所以进后台那一刻把 EQ 从链路里摘掉、让播放节点直连 EQ 原来的下游，回前台再装回去。
+static NSHashTable *CodaShelfAudioEngines = nil;
+static NSMutableArray<NSMutableDictionary *> *CodaShelfEQLinks = nil;
+static IMP CodaShelfOriginalEngineInit = NULL;
+static IMP CodaShelfOriginalEngineStart = NULL;
+
+static BOOL CodaShelfNodeIsEQ(AVAudioNode *node) {
+    Class eqClass = NSClassFromString(@"AVAudioUnitEQ");
+    return eqClass && [node isKindOfClass:eqClass];
+}
+
+static void CodaShelfRememberEngine(AVAudioEngine *engine) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        CodaShelfAudioEngines = [NSHashTable weakObjectsHashTable];
+        CodaShelfEQLinks = [NSMutableArray array];
+    });
+    @synchronized (CodaShelfAudioEngines) {
+        if (![CodaShelfAudioEngines containsObject:engine]) [CodaShelfAudioEngines addObject:engine];
+    }
+}
+
+static void CodaShelfBypassEQInEngine(AVAudioEngine *engine, BOOL bypass) {
+    if (!engine || ![engine respondsToSelector:@selector(attachedNodes)]) return;
+    if (![engine respondsToSelector:@selector(inputConnectionPointForNode:inputBus:)]) return;
+    if (![engine respondsToSelector:@selector(outputConnectionPointsForNode:outputBus:)]) return;
+
+    if (!bypass) {
+        // 回前台：把摘掉的链路原样接回去
+        @synchronized (CodaShelfAudioEngines) {
+            for (NSMutableDictionary *link in [CodaShelfEQLinks copy]) {
+                if (link[@"engine"] != engine) continue;
+                AVAudioNode *eq = link[@"eq"];
+                AVAudioNode *src = link[@"src"];
+                AVAudioNodeBus srcBus = [link[@"srcBus"] unsignedIntegerValue];
+                NSArray *dsts = link[@"dsts"];
+                AVAudioNodeBus eqDstBus = [link[@"eqDstBus"] unsignedIntegerValue];
+                @try {
+                    [engine disconnectNodeInput:src bus:srcBus];
+                    [engine connect:src to:eq fromBus:srcBus toBus:0 format:nil];
+                    for (AVAudioConnectionPoint *p in dsts) {
+                        [engine connect:eq to:p.node fromBus:0 toBus:p.bus format:nil];
+                    }
+                } @catch (NSException *e) {
+                    NSLog(@"[CodaShelf] 恢复 EQ 失败：%@ %u", e, (unsigned)eqDstBus);
+                }
+                [CodaShelfEQLinks removeObject:link];
+            }
+        }
+        return;
+    }
+
+    for (AVAudioNode *node in engine.attachedNodes) {
+        if (!CodaShelfNodeIsEQ(node)) continue;
+        AVAudioConnectionPoint *in = [engine inputConnectionPointForNode:node inputBus:0];
+        if (!in || !in.node) continue;              // 已经摘过了
+        NSArray<AVAudioConnectionPoint *> *outs = [engine outputConnectionPointsForNode:node outputBus:0];
+        if (outs.count == 0) continue;
+
+        @synchronized (CodaShelfAudioEngines) {
+            BOOL recorded = NO;
+            for (NSDictionary *l in CodaShelfEQLinks) {
+                if (l[@"eq"] == node) { recorded = YES; break; }
+            }
+            if (!recorded) {
+                [CodaShelfEQLinks addObject:[@{
+                    @"engine": engine,
+                    @"eq": node,
+                    @"src": in.node,
+                    @"srcBus": @(in.bus),
+                    @"dsts": outs,
+                    @"eqDstBus": @(outs.firstObject.bus)
+                } mutableCopy]];
+            }
+        }
+
+        @try {
+            [engine disconnectNodeInput:node bus:0];
+            [engine disconnectNodeOutput:node bus:0];
+            for (AVAudioConnectionPoint *p in outs) {
+                [engine connect:in.node to:p.node fromBus:in.bus toBus:p.bus format:nil];
+            }
+            NSLog(@"[CodaShelf] 锁屏前已把 EQ 从引擎链路摘掉（输入 bus %u，下游 %lu 路）",
+                  (unsigned)in.bus, (unsigned long)outs.count);
+        } @catch (NSException *e) {
+            NSLog(@"[CodaShelf] 摘 EQ 失败：%@", e);
+        }
+    }
+}
+
+static void CodaShelfSetEQBypass(BOOL bypass) {
+    @synchronized (CodaShelfAudioEngines) {
+        if (!CodaShelfAudioEngines) return;
+        for (AVAudioEngine *engine in CodaShelfAudioEngines.allObjects) {
+            CodaShelfBypassEQInEngine(engine, bypass);
+        }
+    }
+}
+
+static id CodaShelfEngineInitHook(id self, SEL _cmd) {
+    id engine = ((id (*)(id, SEL))CodaShelfOriginalEngineInit)(self, _cmd);
+    if (engine) CodaShelfRememberEngine(engine);
+    return engine;
+}
+
+static BOOL CodaShelfEngineStartHook(id self, SEL _cmd, NSError **error) {
+    BOOL ok = ((BOOL (*)(id, SEL, NSError **))CodaShelfOriginalEngineStart)(self, _cmd, error);
+    if (ok && CodaShelfAppBackgrounded) {
+        // 后台把引擎重启了，FX 会重新插 EQ，这里再摘一次
+        AVAudioEngine *engine = (AVAudioEngine *)self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            CodaShelfBypassEQInEngine(engine, YES);
+        });
+    }
+    return ok;
+}
+
 static BOOL CodaShelfSetActiveHook(id self, SEL _cmd, BOOL active, NSError **error) {
     if (!active && CodaShelfShouldHoldPause() && CodaShelfBool(@"KeepPlayingWhenLocked", YES)) {
         NSLog(@"[CodaShelf] 息屏时拦下一次 setActive:NO");
@@ -1781,6 +1902,14 @@ static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSSt
                     usingBlock:^(__unused NSNotification *note) {
         CodaShelfAppBackgrounded = YES;
         CodaShelfBackgroundedAt = CACurrentMediaTime();
+        CodaShelfSetEQBypass(YES);
+        // 引擎可能在后台被重启，FX 会重新插 EQ，多补几次
+        for (NSTimeInterval delay in @[@0.3, @1.0, @2.5, @5.0]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                if (CodaShelfAppBackgrounded) CodaShelfSetEQBypass(YES);
+            });
+        }
         [weakSelf activatePlaybackSession];
         if (!CodaShelfBool(@"KeepPlayingWhenLocked", YES)) return;
         if (!CodaShelfPlayingNow()) return;
@@ -1798,6 +1927,7 @@ static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSSt
                          queue:NSOperationQueue.mainQueue
                     usingBlock:^(__unused NSNotification *note) {
         CodaShelfAppBackgrounded = NO;
+        CodaShelfSetEQBypass(NO);
     }];
     [center addObserverForName:UIApplicationDidBecomeActiveNotification
                         object:nil
@@ -1829,6 +1959,19 @@ static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSSt
             (BOOL (*)(id, SEL, NSString *, NSString *, AVAudioSessionCategoryOptions, NSError **))
             method_getImplementation(setCategory);
         method_setImplementation(setCategory, (IMP)CodaShelfSetCategoryHook);
+    }
+
+    // 记录所有 AVAudioEngine 实例，锁屏时才能把 FX 插进去的 EQ 节点摘掉
+    Class engineClass = NSClassFromString(@"AVAudioEngine");
+    Method engineInit = class_getInstanceMethod(engineClass, @selector(init));
+    if (engineInit && !CodaShelfOriginalEngineInit) {
+        CodaShelfOriginalEngineInit = (IMP)method_getImplementation(engineInit);
+        method_setImplementation(engineInit, (IMP)CodaShelfEngineInitHook);
+    }
+    Method engineStart = class_getInstanceMethod(engineClass, @selector(startAndReturnError:));
+    if (engineStart && !CodaShelfOriginalEngineStart) {
+        CodaShelfOriginalEngineStart = (IMP)method_getImplementation(engineStart);
+        method_setImplementation(engineStart, (IMP)CodaShelfEngineStartHook);
     }
 
     NSLog(@"[CodaShelf] 息屏播放守护已安装");
