@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.8";
+static NSString *const CodaShelfVersion = @"2.9";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -347,7 +347,7 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 }
 
 @interface CodaShelf : NSObject
-@property (nonatomic, strong) UIButton *entryButton;
+@property (nonatomic, strong) UIBarButtonItem *entryItem;
 @property (nonatomic, strong) NSTimer *timer;
 @property (nonatomic, assign) CGRect lastPillRectInBar;
 @property (nonatomic, assign) BOOL hasPillRect;
@@ -623,9 +623,10 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
     self.tableView.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, CGFLOAT_MIN)];
 
     UIBarButtonItem *close = [[UIBarButtonItem alloc] initWithTitle:@"完成"
-                                                             style:UIBarButtonItemStyleDone
+                                                             style:UIBarButtonItemStylePlain
                                                             target:self
                                                             action:@selector(closePage)];
+    close.tintColor = UIColor.systemRedColor;
     self.navigationItem.rightBarButtonItem = close;
 }
 
@@ -860,48 +861,44 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
 }
 
 - (void)checkUpdates {
+    static BOOL checking = NO;
+    if (checking) return;
+    if (self.presentedViewController) return;
+    checking = YES;
+
     NSMutableArray<NSDictionary *> *targets = [NSMutableArray array];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
     for (CodaShelfPluginMeta *meta in [CodaShelf sharedShelf].pluginMetas) {
         if (meta.repo.length == 0 || [seen containsObject:meta.repo]) continue;
         [seen addObject:meta.repo];
         NSString *label = meta.name;
-        if ([meta.repo isEqualToString:@"lanrenwanji/coda-plugins"]) label = @"插件合集（含内置插件）";
+        if ([meta.repo isEqualToString:@"lanrenwanji/coda-plugins"]) label = @"插件收纳";
         [targets addObject:@{@"name": label, @"version": meta.version, @"repo": meta.repo}];
     }
     if (![seen containsObject:@"lanrenwanji/coda-plugins"]) {
-        [targets addObject:@{@"name": @"插件合集（含内置插件）", @"version": CodaShelfVersion,
+        [targets addObject:@{@"name": @"插件收纳", @"version": CodaShelfVersion,
                              @"repo": @"lanrenwanji/coda-plugins"}];
     }
 
     NSMutableArray<NSDictionary *> *results = [NSMutableArray array];
     dispatch_group_t group = dispatch_group_create();
     for (NSDictionary *target in targets) {
-        NSString *address = [NSString stringWithFormat:@"https://api.github.com/repos/%@/releases/latest", target[@"repo"]];
-        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]];
-        [request setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
-        [request setValue:@"CodaPlugins" forHTTPHeaderField:@"User-Agent"];
-        request.timeoutInterval = 15;
         dispatch_group_enter(group);
-        [[NSURLSession sharedSession] dataTaskWithRequest:request
-                                        completionHandler:^(NSData *data, __unused NSURLResponse *response, __unused NSError *error) {
-            NSString *latest = nil;
-            if (data.length > 0) {
-                id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
-                if ([json isKindOfClass:NSDictionary.class]) {
-                    latest = ((NSDictionary *)json)[@"tag_name"];
-                }
-            }
+        [self fetchLatestVersionForRepo:target[@"repo"] completion:^(NSString *latest) {
             @synchronized (results) {
                 [results addObject:@{@"name": target[@"name"], @"repo": target[@"repo"],
                                      @"current": target[@"version"], @"latest": latest ?: @""}];
             }
             dispatch_group_leave(group);
-        }].resume;
+        }];
     }
 
     __weak typeof(self) weakSelf = self;
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
+        if (!weakSelf) {
+            checking = NO;
+            return;
+        }
         NSMutableArray<CodaShelfUpdateItem *> *items = [NSMutableArray array];
         for (NSDictionary *result in results) {
             CodaShelfUpdateItem *item = [CodaShelfUpdateItem new];
@@ -921,8 +918,93 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
         CodaShelfUpdateVC *page = [CodaShelfUpdateVC new];
         page.items = items;
         UINavigationController *wrapper = [[UINavigationController alloc] initWithRootViewController:page];
-        [weakSelf presentViewController:wrapper animated:YES completion:nil];
+        [weakSelf presentViewController:wrapper animated:YES completion:^{
+            checking = NO;
+        }];
     });
+}
+
+- (NSURLSession *)updateSession {
+    static NSURLSession *session;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURLSessionConfiguration *config = [NSURLSessionConfiguration defaultSessionConfiguration];
+        config.timeoutIntervalForRequest = 20;
+        config.timeoutIntervalForResource = 30;
+        config.HTTPMaximumConnectionsPerHost = 3;
+        config.waitsForConnectivity = YES;
+        config.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+        session = [NSURLSession sessionWithConfiguration:config];
+    });
+    return session;
+}
+
+/// 从 "/releases/tag/v1.29" 这类尾巴里取出 tag，遇到分隔符就停。
+static NSString *CodaShelfTagFromTail(NSString *tail) {
+    if (tail.length == 0) return nil;
+    NSCharacterSet *stops = [NSCharacterSet characterSetWithCharactersInString:@"/?\"'<> \n\r"];
+    NSRange stop = [tail rangeOfCharacterFromSet:stops];
+    NSString *tag = stop.location == NSNotFound ? tail : [tail substringToIndex:stop.location];
+    if (tag.length == 0) return nil;
+    return tag;
+}
+
+/// 先在网页端拿：`github.com/<repo>/releases/latest` 会 302 到 `/releases/tag/vX.Y`，
+/// 读最终 URL 就是最新版本号，不占 API 配额。失败再退到 api.github.com。
+- (void)fetchLatestVersionForRepo:(NSString *)repo completion:(void (^)(NSString *latest))completion {
+    if (repo.length == 0) {
+        completion(nil);
+        return;
+    }
+    NSString *page = [NSString stringWithFormat:@"https://github.com/%@/releases/latest", repo];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:page]];
+    [request setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+     forHTTPHeaderField:@"User-Agent"];
+    [request setValue:@"text/html" forHTTPHeaderField:@"Accept"];
+    request.timeoutInterval = 20;
+
+    __weak typeof(self) weakSelf = self;
+    [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, __unused NSError *error) {
+        NSString *tag = nil;
+        NSString *path = response.URL.path ?: @"";
+        NSRange marker = [path rangeOfString:@"/releases/tag/"];
+        if (marker.location != NSNotFound) {
+            tag = CodaShelfTagFromTail([path substringFromIndex:NSMaxRange(marker)]);
+        }
+        if (tag.length == 0 && data.length > 0) {
+            NSString *html = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            NSRange inHTML = [html rangeOfString:@"/releases/tag/"];
+            if (inHTML.location != NSNotFound) {
+                tag = CodaShelfTagFromTail([html substringFromIndex:NSMaxRange(inHTML)]);
+            }
+        }
+        if (tag.length > 0) {
+            completion(tag);
+            return;
+        }
+        [weakSelf fetchLatestViaAPIForRepo:repo completion:completion];
+    }].resume;
+}
+
+- (void)fetchLatestViaAPIForRepo:(NSString *)repo completion:(void (^)(NSString *latest))completion {
+    NSString *address = [NSString stringWithFormat:@"https://api.github.com/repos/%@/releases/latest", repo];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]];
+    [request setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+    [request setValue:@"CodaPlugins" forHTTPHeaderField:@"User-Agent"];
+    request.timeoutInterval = 20;
+
+    [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSString *tag = nil;
+        NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+        if (error == nil && status < 400 && data.length > 0) {
+            id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+            if ([json isKindOfClass:NSDictionary.class]) {
+                id value = ((NSDictionary *)json)[@"tag_name"];
+                if ([value isKindOfClass:NSString.class]) tag = value;
+            }
+        }
+        completion(tag);
+    }].resume;
 }
 
 - (void)presentAlertTitle:(NSString *)title message:(NSString *)message {
@@ -1264,116 +1346,35 @@ static void CodaShelfHideView(UIView *view) {
     }
 }
 
-- (UIButton *)makeEntryButton {
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
-    button.tag = CodaShelfButtonTag;
-    [button setTitle:@"插件" forState:UIControlStateNormal];
-    button.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-    [button setTitleColor:UIColor.systemRedColor forState:UIControlStateNormal];
-    button.clipsToBounds = NO;
-
-    UIVisualEffect *effect = [self glassEffect];
-    if (effect) {
-        UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
-        glass.userInteractionEnabled = NO;
-        glass.tag = 0x53484632; // 'SHF2'
-        glass.layer.cornerRadius = 17;
-        glass.layer.masksToBounds = YES;
-        [button insertSubview:glass atIndex:0];
-
-        CAGradientLayer *sheen = [CAGradientLayer layer];
-        sheen.colors = @[(id)[UIColor colorWithWhite:1.0 alpha:0.55].CGColor,
-                         (id)[UIColor colorWithWhite:1.0 alpha:0.12].CGColor,
-                         (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor];
-        sheen.locations = @[@0.0, @0.45, @1.0];
-        sheen.startPoint = CGPointMake(0.0, 0.0);
-        sheen.endPoint = CGPointMake(0.6, 1.0);
-        [glass.contentView.layer addSublayer:sheen];
-        glass.contentView.tag = 0x53484633; // 'SHF3'
-    } else {
-        button.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.86];
-    }
-
-    button.layer.borderWidth = 1.0;
-    button.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.85].CGColor;
-    button.layer.cornerRadius = 17;
-    button.layer.shadowColor = UIColor.blackColor.CGColor;
-    button.layer.shadowOpacity = 0.14;
-    button.layer.shadowRadius = 6.0;
-    button.layer.shadowOffset = CGSizeMake(0, 2);
-
-    [button addTarget:self action:@selector(openShelf:) forControlEvents:UIControlEventTouchUpInside];
-    return button;
-}
-
-- (void)layoutGlassInButton:(UIButton *)button {
-    for (UIView *subview in button.subviews) {
-        if (subview.tag == 0x53484632) {
-            subview.frame = button.bounds;
-            subview.layer.cornerRadius = CGRectGetHeight(button.bounds) / 2.0;
-        }
-        for (CALayer *layer in subview.layer.sublayers) {
-            if ([layer isKindOfClass:CAGradientLayer.class]) layer.frame = subview.bounds;
-        }
-        for (UIView *inner in subview.subviews) {
-            if (inner.tag == 0x53484633) {
-                for (CALayer *layer in inner.layer.sublayers) {
-                    if ([layer isKindOfClass:CAGradientLayer.class]) layer.frame = inner.bounds;
-                }
-            }
-        }
-    }
+- (UIBarButtonItem *)makeEntryItem {
+    UIBarButtonItem *item = [[UIBarButtonItem alloc] initWithTitle:@"插件"
+                                                             style:UIBarButtonItemStylePlain
+                                                            target:self
+                                                            action:@selector(openShelfItem:)];
+    item.tag = CodaShelfButtonTag;
+    return item;
 }
 
 - (void)mountEntryOnBar:(UINavigationBar *)bar {
-    if (!bar) return;
+    UINavigationItem *top = bar.topItem;
+    if (!top) return;
+    if (!self.entryItem) self.entryItem = [self makeEntryItem];
+    if (top.leftBarButtonItem == self.entryItem) return;
+    // 交给系统画这颗胶囊：字号、内边距、玻璃底、基线全由系统按右侧「完成」同一套规则生成，
+    // 不再自绘，尺寸天然一致。
+    top.leftBarButtonItem = self.entryItem;
+}
 
-    if (!self.entryButton) self.entryButton = [self makeEntryButton];
-
-    UIView *host = bar.superview ?: bar;
-    UIButton *button = self.entryButton;
-    button.hidden = NO;
-
-    CGRect barFrame = [host convertRect:bar.bounds fromView:bar];
-
-    // 尺寸对齐右侧「完成」那颗胶囊：同一个高度、同一条基线，只把横向位置留在左边。
-    CGRect finishRect = CGRectZero;
-    NSMutableArray<UIView *> *views = [NSMutableArray array];
-    CodaShelfCollectAllViews(bar, views, 0);
-    for (UIView *view in views) {
-        if ([CodaShelfTitleOf(view) isEqualToString:@"完成"] && view.bounds.size.width > 20) {
-            finishRect = [host convertRect:view.bounds fromView:view];
-            break;
-        }
+- (void)clearEntryOnBar:(UINavigationBar *)bar {
+    UINavigationItem *top = bar.topItem;
+    if (top && self.entryItem && top.leftBarButtonItem == self.entryItem) {
+        top.leftBarButtonItem = nil;
     }
-
-    CGRect frame;
-    if (finishRect.size.width > 20 && finishRect.size.height > 20 && finishRect.size.height < 60) {
-        frame = CGRectMake(barFrame.origin.x + MAX(finishRect.origin.x - barFrame.origin.x, 12.0),
-                           finishRect.origin.y,
-                           finishRect.size.width,
-                           finishRect.size.height);
-    } else {
-        CGFloat barH = barFrame.size.height;
-        CGFloat lineH = MIN(barH, 44.0);
-        CGFloat buttonH = 34.0;
-        CGFloat originY = barFrame.origin.y + MAX((lineH - buttonH) / 2.0, 2.0);
-        frame = CGRectMake(barFrame.origin.x + 16.0, originY, 84.0, buttonH);
-    }
-
-    if (button.superview != host) {
-        [button removeFromSuperview];
-        [host addSubview:button];
-    }
-    button.frame = frame;
-    button.layer.cornerRadius = CGRectGetHeight(frame) / 2.0;
-    [host bringSubviewToFront:button];
-    [self layoutGlassInButton:button];
 }
 
 #pragma mark 打开收纳
 
-- (void)openShelf:(__unused UIButton *)sender {
+- (void)openShelfItem:(__unused UIBarButtonItem *)sender {
     UIWindow *window = CodaShelfKeyWindow();
     UIViewController *root = window.rootViewController;
     while (root.presentedViewController) root = root.presentedViewController;
@@ -1406,7 +1407,6 @@ static void CodaShelfHideView(UIView *view) {
 
     UINavigationBar *bar = CodaShelfFindSettingsBar();
     if (!bar) {
-        self.entryButton.hidden = YES;
         return;
     }
 
@@ -1424,7 +1424,7 @@ static void CodaShelfHideView(UIView *view) {
     }
 
     if (!settings) {
-        self.entryButton.hidden = YES;
+        [self clearEntryOnBar:bar];
         return;
     }
 
