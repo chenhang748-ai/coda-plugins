@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.0";
+static NSString *const CodaShelfVersion = @"2.1";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -104,15 +104,21 @@ static void CodaShelfCollectNavBars(UIView *view, NSMutableArray<UINavigationBar
     }
 }
 
+static void CodaShelfCollectWindows(NSMutableArray<UIWindow *> *result);
+
 static UINavigationBar *CodaShelfFindSettingsBar(void) {
-    NSMutableArray<UINavigationBar *> *bars = [NSMutableArray array];
-    CodaShelfCollectNavBars(CodaShelfKeyWindow(), bars, 0);
+    NSMutableArray<UIWindow *> *windows = [NSMutableArray array];
+    CodaShelfCollectWindows(windows);
     UINavigationBar *fallback = nil;
-    for (UINavigationBar *bar in bars) {
-        if (bar.bounds.size.height < 20) continue;
-        NSString *title = bar.topItem.title ?: @"";
-        if ([title containsString:@"设置"]) return bar;
-        if (!fallback) fallback = bar;
+    for (UIWindow *window in windows) {
+        NSMutableArray<UINavigationBar *> *bars = [NSMutableArray array];
+        CodaShelfCollectNavBars(window, bars, 0);
+        for (UINavigationBar *bar in bars) {
+            if (bar.bounds.size.height < 20) continue;
+            NSString *title = bar.topItem.title ?: @"";
+            if ([title containsString:@"设置"]) return bar;
+            if (!fallback) fallback = bar;
+        }
     }
     return fallback;
 }
@@ -143,6 +149,37 @@ static void CodaShelfCollectTextViews(UIView *view, NSMutableArray<UIView *> *re
     }
     for (UIView *subview in view.subviews) {
         CodaShelfCollectTextViews(subview, result, depth + 1);
+    }
+}
+
+/// 整棵子树里是否出现了任意一个关键字（用来判断「这一页是不是设置页」）。
+static BOOL CodaShelfTreeHasText(UIView *view, NSArray<NSString *> *needles, NSInteger depth) {
+    if (!view || depth > 10) return NO;
+    NSString *text = CodaShelfTitleOf(view);
+    if (text.length > 0) {
+        for (NSString *needle in needles) {
+            if ([text containsString:needle]) return YES;
+        }
+        return NO;
+    }
+    for (UIView *subview in view.subviews) {
+        if (CodaShelfTreeHasText(subview, needles, depth + 1)) return YES;
+    }
+    return NO;
+}
+
+static void CodaShelfCollectWindows(NSMutableArray<UIWindow *> *result) {
+    UIApplication *app = UIApplication.sharedApplication;
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *scene in app.connectedScenes) {
+            if (![scene isKindOfClass:UIWindowScene.class]) continue;
+            for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+                if (window && !window.hidden) [result addObject:window];
+            }
+        }
+    }
+    for (UIWindow *window in app.windows) {
+        if (window && !window.hidden && ![result containsObject:window]) [result addObject:window];
     }
 }
 
@@ -191,7 +228,58 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
     }
 }
 
-#pragma mark - 插件收纳本体声明
+#pragma mark - 入口拦截（在视图入树的瞬间就隐掉）
+
+static BOOL CodaShelfIsForeignTag(NSInteger tag);
+
+/// 第三方入口的识别：固定 tag 或左上角带「插件 / 歌词」字样的小控件。
+static BOOL CodaShelfViewIsForeignEntry(UIView *view) {
+    if (!view) return NO;
+    if (view.tag == CodaShelfButtonTag || view.tag == 0x53484632 || view.tag == 0x53484633) return NO;
+    if (CodaShelfIsForeignTag(view.tag)) return YES;
+    NSString *text = CodaShelfTitleOf(view);
+    if (text.length == 0) return NO;
+    if ([text containsString:@"完成"] || [text containsString:@"取消"] ||
+        [text containsString:@"返回"] || [text containsString:@"关闭"]) return NO;
+    return [text containsString:@"插件"] || [text containsString:@"歌词"];
+}
+
+static IMP CodaShelfOriginalAddSubview = NULL;
+
+/// 只对导航栏那一层（导航栏本身或它的直接容器）做文字识别，
+/// 免得把收纳列表里的「第三方插件」标题也一起隐掉。
+static BOOL CodaShelfSuperviewIsBarChrome(UIView *view) {
+    UIView *cursor = view;
+    for (NSInteger level = 0; level < 2 && cursor; level++) {
+        if ([cursor isKindOfClass:UINavigationBar.class]) return YES;
+        if ([NSStringFromClass(cursor.class) containsString:@"NavigationBar"]) return YES;
+        cursor = cursor.superview;
+    }
+    return NO;
+}
+
+static void CodaShelfAddSubviewHook(UIView *self, SEL _cmd, UIView *view) {
+    ((void (*)(id, SEL, UIView *))CodaShelfOriginalAddSubview)(self, _cmd, view);
+    @try {
+        BOOL foreignTag = view && view.tag != CodaShelfButtonTag &&
+            view.tag != 0x53484632 && view.tag != 0x53484633 && CodaShelfIsForeignTag(view.tag);
+        BOOL foreignText = CodaShelfViewIsForeignEntry(view) && CodaShelfSuperviewIsBarChrome(self);
+        if (foreignTag || foreignText) {
+            view.hidden = YES;
+            view.alpha = 0.0;
+            view.userInteractionEnabled = NO;
+        }
+    } @catch (__unused NSException *exception) {
+    }
+}
+
+static void CodaShelfInstallAddSubviewHook(void) {
+    if (CodaShelfOriginalAddSubview) return;
+    Method method = class_getInstanceMethod(UIView.class, @selector(addSubview:));
+    if (!method) return;
+    CodaShelfOriginalAddSubview = method_getImplementation(method);
+    method_setImplementation(method, (IMP)CodaShelfAddSubviewHook);
+}
 
 @interface CodaShelf : NSObject
 @property (nonatomic, strong) UIButton *entryButton;
@@ -455,69 +543,100 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
     NSLog(@"[CodaShelf] 已停用 CodaTweak 自带入口按钮");
 }
 
-/// 扫整个窗口里、贴着导航栏那一带的胶囊，把第三方插件塞进来的入口连同容器一起删掉。
-/// 有些插件不是把按钮加进导航栏，而是加在宿主控制器的视图上浮在标题旁边，
-/// 所以这里从 window 扫，只按「竖向落在导航栏高度范围内 + 左侧」来限定范围。
+/// 第三方插件的入口在各自源码里是带固定 tag 的按钮：
+///   歌词增强 = 0x2329（自绘 UIButton，直接挂在 UINavigationBar 上）
+///   CodaTweak = 9001 / 9002 / 9003 / 9004（各版本「x插件」按钮）
+/// 它们都有自己的守候定时器，发现按钮不在会立刻补一颗，所以不能删，只能就地隐藏，
+/// 让它们以为按钮还在，就不会再补。
+static BOOL CodaShelfIsForeignTag(NSInteger tag) {
+    if (tag == 0x2329) return YES;
+    if (tag >= 9001 && tag <= 9004) return YES;
+    return NO;
+}
+
+static void CodaShelfCollectAllViews(UIView *view, NSMutableArray<UIView *> *result, NSInteger depth) {
+    if (!view || depth > 14) return;
+    [result addObject:view];
+    for (UIView *subview in view.subviews) {
+        CodaShelfCollectAllViews(subview, result, depth + 1);
+    }
+}
+
+static void CodaShelfHideView(UIView *view) {
+    if (!view) return;
+    view.alpha = 0.0;
+    view.userInteractionEnabled = NO;
+}
+
+/// 扫导航栏所在窗口里贴着导航栏那一带的入口，全部隐掉：
+/// 第三方插件的按钮、它们的胶囊底、以及留下的空壳胶囊。
+/// 绝不碰导航栏本身或它的祖先，避免把整条栏端掉。
 - (void)stripForeignEntriesFromBar:(UINavigationBar *)bar {
     if (!bar) return;
-    CGSize barSize = bar.bounds.size;
-    CGFloat leftLimit = barSize.width * 0.55;
+    UIWindow *window = bar.window ?: CodaShelfKeyWindow();
+    if (!window) return;
+
+    CGFloat leftLimit = bar.bounds.size.width * 0.55;
     CGFloat bandTop = -30.0;
-    CGFloat bandBottom = barSize.height + 30.0;
+    CGFloat bandBottom = bar.bounds.size.height + 30.0;
 
-    UIView *scope = CodaShelfKeyWindow() ?: (bar.superview ?: bar);
-    NSMutableArray<UIView *> *capsules = [NSMutableArray array];
-    CodaShelfCollectCapsules(scope, capsules, 0);
+    NSMutableArray<UIView *> *all = [NSMutableArray array];
+    CodaShelfCollectAllViews(window, all, 0);
 
-    NSMutableArray<UIView *> *victims = [NSMutableArray array];
-    for (UIView *capsule in capsules) {
-        if ([bar isDescendantOfView:capsule] && capsule != bar) continue;
+    NSUInteger hidden = 0;
+    for (UIView *view in all) {
+        if (CodaShelfIsOurs(view)) continue;
+        if (view == bar || [bar isDescendantOfView:view]) continue; // 这是导航栏或它的祖先
 
-        CGRect rectInBar = [bar convertRect:capsule.bounds fromView:capsule];
-        if (rectInBar.size.width <= 0) continue;
-        if (CGRectGetMinX(rectInBar) >= leftLimit) continue;
+        CGRect rectInBar = [bar convertRect:view.bounds fromView:view];
+        if (rectInBar.size.width <= 0 || rectInBar.size.height <= 0) continue;
         CGFloat midY = CGRectGetMidY(rectInBar);
         if (midY < bandTop || midY > bandBottom) continue;
+        if (CGRectGetMinX(rectInBar) >= leftLimit) continue;
 
-        NSString *text = CodaShelfTextIn(capsule);
+        BOOL byTag = CodaShelfIsForeignTag(view.tag);
+        NSString *text = CodaShelfTitleOf(view);
         if ([text containsString:@"完成"] || [text containsString:@"取消"] ||
             [text containsString:@"返回"] || [text containsString:@"关闭"]) continue;
-        if (text.length > 0 && ![text containsString:@"插件"] && ![text containsString:@"歌词"]) {
-            continue; // 左上角其它正常按钮不动
-        }
+        BOOL byText = text.length > 0 && ([text containsString:@"插件"] || [text containsString:@"歌词"]);
+        if (!byTag && !byText) continue;
 
-        if (text.length > 0 && !self.hasPillRect) {
-            self.lastPillRectInBar = rectInBar;
+        UIView *pill = view.superview;
+        BOOL pillOK = pill && pill != bar && !CodaShelfIsOurs(pill)
+            && ![bar isDescendantOfView:pill] && CodaShelfLooksLikeCapsule(pill);
+
+        UIView *slot = pillOK ? pill : view;
+        CGRect slotRect = [bar convertRect:slot.bounds fromView:slot];
+        if (!self.hasPillRect && slotRect.size.width > 0) {
+            self.lastPillRectInBar = slotRect;
             self.hasPillRect = YES;
         }
-        [victims addObject:capsule];
+
+        CodaShelfHideView(view);
+        hidden++;
+        if (pillOK) {
+            CodaShelfHideView(pill);
+            hidden++;
+        }
     }
 
-    // 有些插件把文字放在胶囊的兄弟视图里，容器本身是空的，单独再扫一遍文字。
-    NSMutableArray<UIView *> *texts = [NSMutableArray array];
-    CodaShelfCollectTextViews(scope, texts, 0);
-    for (UIView *textView in texts) {
-        if (CodaShelfIsOurs(textView)) continue;
-        NSString *text = CodaShelfTitleOf(textView);
-        if (text.length == 0) continue;
-        if (![text containsString:@"插件"] && ![text containsString:@"歌词"]) continue;
-        CGRect rectInBar = [bar convertRect:textView.bounds fromView:textView];
-        if (CGRectGetMinX(rectInBar) >= leftLimit) continue;
+    // 最后再扫一遍空壳：左侧没有文字的胶囊也隐掉，避免留下白色空条。
+    CGSize barSize = bar.bounds.size;
+    for (UIView *view in all) {
+        if (view == bar || [bar isDescendantOfView:view]) continue;
+        if (CodaShelfIsOurs(view)) continue;
+        if (!CodaShelfLooksLikeCapsule(view)) continue;
+        CGRect rectInBar = [bar convertRect:view.bounds fromView:view];
         CGFloat midY = CGRectGetMidY(rectInBar);
-        if (midY < bandTop || midY > bandBottom) continue;
-        if (!self.hasPillRect) {
-            self.lastPillRectInBar = rectInBar;
-            self.hasPillRect = YES;
-        }
-        UIView *parent = textView.superview;
-        [victims addObject:(parent ?: textView)];
+        if (midY < bandTop || midY > barSize.height + 30.0) continue;
+        if (CGRectGetMinX(rectInBar) >= leftLimit) continue;
+        if (CodaShelfTextIn(view).length > 0) continue;
+        CodaShelfHideView(view);
+        hidden++;
     }
 
-    for (UIView *victim in victims) {
-        [victim removeFromSuperview];
-    }
-    if (victims.count > 0) {
-        NSLog(@"[CodaShelf] 清掉 %lu 个插件入口", (unsigned long)victims.count);
+    if (hidden > 0) {
+        NSLog(@"[CodaShelf] 隐掉 %lu 个第三方入口视图", (unsigned long)hidden);
     }
 }
 
@@ -664,14 +783,26 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
 }
 
 - (void)tick {
-    UIWindow *window = CodaShelfKeyWindow();
-    if (!window) return;
-
     [self silenceTweakEntry];
 
     UINavigationBar *bar = CodaShelfFindSettingsBar();
-    NSString *title = bar ? (bar.topItem.title ?: @"") : @"";
-    BOOL settings = (bar != nil && [title containsString:@"设置"]);
+    if (!bar) {
+        self.entryButton.hidden = YES;
+        return;
+    }
+
+    UIWindow *page = bar.window ?: CodaShelfKeyWindow();
+    NSString *title = bar.topItem.title ?: @"";
+    BOOL settings = [title containsString:@"设置"];
+    if (!settings && page) {
+        // 有些设置页是 SwiftUI 自绘标题，导航栏标题为空，用页面里的固定条目认页。
+        static NSArray<NSString *> *markers;
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            markers = @[@"账号管理", @"诊断日志", @"导入登录数据"];
+        });
+        settings = CodaShelfTreeHasText(page, markers, 0);
+    }
 
     if (!settings) {
         self.entryButton.hidden = YES;
@@ -687,6 +818,7 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
 __attribute__((constructor))
 static void CodaShelfInitialize(void) {
     @autoreleasepool {
+        CodaShelfInstallAddSubviewHook();
         dispatch_async(dispatch_get_main_queue(), ^{
             [[CodaShelf sharedShelf] start];
         });
