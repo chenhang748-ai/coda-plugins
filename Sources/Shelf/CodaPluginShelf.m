@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.33";
+static NSString *const CodaShelfVersion = @"2.34";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1839,6 +1839,27 @@ static void CodaShelfSetEQBypass(BOOL bypass) {
     }
 }
 
+/// 回前台时如果还在播，先把 EQ 留在摘掉状态，等播放停了再装回去。
+/// 直接在播放中重连节点会让引擎停一次，表现就是「切回 App 歌就暂停」。
+static NSTimer *CodaShelfEQRestoreTimer = nil;
+static NSInteger CodaShelfEQRestoreTicks = 0;
+
+static void CodaShelfWatchEQRestore(void) {
+    if (CodaShelfEQRestoreTimer) return;
+    CodaShelfEQRestoreTicks = 0;
+    CodaShelfEQRestoreTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
+        CodaShelfEQRestoreTicks++;
+        BOOL stillPlaying = CodaShelfPlayingNow();
+        if (stillPlaying && CodaShelfEQRestoreTicks <= 60) return;
+        [timer invalidate];
+        CodaShelfEQRestoreTimer = nil;
+        if (!CodaShelfAppBackgrounded) {
+            CodaShelfSetEQBypass(NO);
+            NSLog(@"[CodaShelf] 播放已停，把 EQ 装回链路");
+        }
+    }];
+}
+
 static id CodaShelfEngineInitHook(id self, SEL _cmd) {
     id engine = ((id (*)(id, SEL))CodaShelfOriginalEngineInit)(self, _cmd);
     if (engine) CodaShelfRememberEngine(engine);
@@ -1928,7 +1949,12 @@ static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSSt
                          queue:NSOperationQueue.mainQueue
                     usingBlock:^(__unused NSNotification *note) {
         CodaShelfAppBackgrounded = NO;
-        CodaShelfSetEQBypass(NO);
+        if (CodaShelfPlayingNow()) {
+            // 播放中不重连音频图，等它停了再说
+            CodaShelfWatchEQRestore();
+        } else {
+            CodaShelfSetEQBypass(NO);
+        }
     }];
     [center addObserverForName:UIApplicationDidBecomeActiveNotification
                         object:nil
