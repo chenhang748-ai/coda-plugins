@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.18";
+static NSString *const CodaShelfVersion = @"2.19";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -611,18 +611,10 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     [shelf applyVisualPreferences];
 }
 
-- (void)toggleCodaNative:(UISwitch *)sender {
-    CodaShelf *shelf = [CodaShelf sharedShelf];
-    shelf.preferencesLoaded = YES;
-    shelf.nativeHidden = !sender.isOn;
-    CodaShelfSetBool(@"CodaNativeHidden", shelf.nativeHidden);
-    [shelf applyVisualPreferences];
-}
-
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == 0) return 3;
-    if (section == 1) return 4;
+    if (section == 1) return 2;
     return 1;
 }
 
@@ -674,17 +666,9 @@ static UISwitch *CodaShelfFXSwitch(BOOL on, id target, SEL action) {
             cell.detailTextLabel.text = @"装好后所有页面都会浮一个 FX 圆钮，点开就是调音面板，可拖动。";
             cell.accessoryView = CodaShelfFXSwitch(!CodaShelfBool(@"CodaFXButtonHidden", NO),
                                                    self, @selector(toggleFXButton:));
-        } else if (indexPath.row == 1) {
-            cell.textLabel.text = @"Coda 原版开关";
-            cell.detailTextLabel.text = @"设置页里那些原生开关和滑块，隐藏后界面更干净。";
-            cell.accessoryView = CodaShelfFXSwitch(!CodaShelfBool(@"CodaNativeHidden", NO),
-                                                   self, @selector(toggleCodaNative:));
-        } else if (indexPath.row == 2) {
+        } else {
             cell.textLabel.text = @"三指轻点屏幕";
             cell.detailTextLabel.text = @"不想看见按钮时，三指轻点任意位置也能呼出面板。";
-        } else {
-            cell.textLabel.text = @"长按 FX 按钮";
-            cell.detailTextLabel.text = @"按住 0.6 秒，切换 Coda 原版开关的显示与隐藏。";
         }
         return cell;
     }
@@ -697,16 +681,6 @@ static UISwitch *CodaShelfFXSwitch(BOOL on, id target, SEL action) {
 @end
 
 #pragma mark - 插件信息
-
-/// 音效面板类：正常情况 dyld 已经把它加载进来了，查不到就手动 dlopen 一次，
-/// 避免「dylib 在包里但类没注册」时点进去只剩说明页。
-static Class CodaShelfFXPanelClass(void) {
-    Class panel = CodaShelfClassWithSuffix(@"CodaFXPanelController");
-    if (panel) return panel;
-    dlopen("@executable_path/Frameworks/CodaAudioFX.dylib", RTLD_NOW | RTLD_GLOBAL);
-    dlopen("Frameworks/CodaAudioFX.dylib", RTLD_NOW | RTLD_GLOBAL);
-    return CodaShelfClassWithSuffix(@"CodaFXPanelController");
-}
 
 @interface CodaShelfPluginMeta : NSObject
 @property (nonatomic, copy) NSString *key;
@@ -1304,16 +1278,6 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
     }
 
     if (row.pluginKey.length > 0) {
-        // 音效增强没有自己的设置页，面板类就在它自己的 dylib 里，直接把它弹出来。
-        if ([row.pluginKey containsString:@"音效增强"]) {
-            Class panelClass = CodaShelfFXPanelClass();
-            if (panelClass) {
-                UIViewController *panel = [(UIViewController *)[panelClass alloc] init];
-                panel.modalPresentationStyle = UIModalPresentationPageSheet;
-                [self presentViewController:panel animated:YES completion:nil];
-                return;
-            }
-        }
         UIViewController *controller = [[CodaShelf sharedShelf] settingsControllerForPlugin:row.pluginKey];
         if (controller) {
             controller.title = row.title;
@@ -1599,19 +1563,7 @@ static void CodaShelfHideView(UIView *view) {
     }
 }
 
-#pragma mark 音效增强：FX 悬浮球 / Coda 原版开关显隐
-
-static NSInteger const CodaShelfFXToggleKey = 0x46583131; // 'FX11'
-
-/// 面板自己那一堆开关和滑块不算，只处理 Coda 界面上的原版控件。
-static BOOL CodaShelfViewInsideFXPanel(UIView *view) {
-    UIResponder *responder = view.nextResponder;
-    while (responder) {
-        if ([NSStringFromClass(responder.class) containsString:@"CodaFXPanelController"]) return YES;
-        responder = responder.nextResponder;
-    }
-    return NO;
-}
+#pragma mark 音效增强：FX 悬浮球显隐
 
 - (NSHashTable *)hiddenNativeViews {
     if (!_hiddenNativeViews) {
@@ -1623,73 +1575,23 @@ static BOOL CodaShelfViewInsideFXPanel(UIView *view) {
 - (void)applyVisualPreferences {
     if (!self.preferencesLoaded) {
         self.fxButtonHidden = CodaShelfBool(@"CodaFXButtonHidden", NO);
-        self.nativeHidden = CodaShelfBool(@"CodaNativeHidden", NO);
         self.preferencesLoaded = YES;
     }
-
-    if (!self.fxButtonHidden && !self.nativeHidden && self.hiddenNativeViews.count == 0) return;
+    if (!self.fxButtonHidden) return;
 
     UIWindow *window = CodaShelfKeyWindow();
     if (!window) return;
-
     NSMutableArray<UIView *> *views = [NSMutableArray array];
     CodaShelfCollectAllViews(window, views, 0);
-
-    NSMutableArray<UIView *> *restore = [NSMutableArray array];
     for (UIView *view in views) {
-        NSString *className = NSStringFromClass(view.class);
-        if ([className containsString:@"CodaShelf"]) continue;
-
-        if ([className containsString:@"CodaFXFloatingButton"]) {
-            if (view.hidden != self.fxButtonHidden) view.hidden = self.fxButtonHidden;
-            continue;
-        }
-
-        if (CodaShelfViewInsideFXPanel(view)) continue;
-        if (![view isKindOfClass:UISwitch.class] && ![view isKindOfClass:UISlider.class]) continue;
-
-        if (!self.nativeHidden) {
-            if ([self.hiddenNativeViews containsObject:view]) [restore addObject:view];
-        } else if (!view.hidden) {
-            view.hidden = YES;
-            [self.hiddenNativeViews addObject:view];
-        }
-    }
-
-    for (UIView *view in restore) {
-        view.hidden = NO;
-        [self.hiddenNativeViews removeObject:view];
-    }
-}
-
-- (void)toggleCodaSliders:(UILongPressGestureRecognizer *)gesture {
-    if (gesture.state != UIGestureRecognizerStateBegan) return;
-    self.preferencesLoaded = YES;
-    self.nativeHidden = !self.nativeHidden;
-    CodaShelfSetBool(@"CodaNativeHidden", self.nativeHidden);
-    [self applyVisualPreferences];
-    UIImpactFeedbackGenerator *feedback =
-        [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
-    [feedback impactOccurred];
-}
-
-- (void)attachFXSliderToggle {
-    if (!CodaShelfClassWithSuffix(@"CodaFXFloatingButton")) return;
-    UIWindow *window = CodaShelfKeyWindow();
-    if (!window) return;
-    NSMutableArray<UIView *> *all = [NSMutableArray array];
-    CodaShelfCollectAllViews(window, all, 0);
-    for (UIView *view in all) {
         if (![NSStringFromClass(view.class) containsString:@"CodaFXFloatingButton"]) continue;
-        if (objc_getAssociatedObject(view, &CodaShelfFXToggleKey)) continue;
-        objc_setAssociatedObject(view, &CodaShelfFXToggleKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        UILongPressGestureRecognizer *press =
-            [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(toggleCodaSliders:)];
-        press.minimumPressDuration = 0.6;
-        press.cancelsTouchesInView = NO;
-        [view addGestureRecognizer:press];
-        NSLog(@"[CodaShelf] FX 球已挂上长按切换滑块");
+        if (!view.hidden) view.hidden = YES;
     }
+}
+
+- (void)attachFXButtonState {
+    if (!self.fxButtonHidden) return;
+    [self applyVisualPreferences];
 }
 
 #pragma mark 息屏播放守护
@@ -1856,7 +1758,6 @@ static BOOL CodaShelfSetActiveHook(id self, SEL _cmd, BOOL active, NSError **err
 
 - (void)tick {
     [self silenceTweakEntry];
-    [self attachFXSliderToggle];
     [self applyVisualPreferences];
 
     UINavigationBar *bar = CodaShelfFindSettingsBar();
