@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.14";
+static NSString *const CodaShelfVersion = @"2.15";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1248,6 +1248,16 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
     }
 
     if (row.pluginKey.length > 0) {
+        // 音效增强没有自己的设置页，面板类就在它自己的 dylib 里，直接把它弹出来。
+        if ([row.pluginKey containsString:@"音效增强"]) {
+            Class panelClass = NSClassFromString(@"CodaFXPanelController");
+            if (panelClass) {
+                UIViewController *panel = [(UIViewController *)[panelClass alloc] init];
+                panel.modalPresentationStyle = UIModalPresentationPageSheet;
+                [self presentViewController:panel animated:YES completion:nil];
+                return;
+            }
+        }
         UIViewController *controller = [[CodaShelf sharedShelf] settingsControllerForPlugin:row.pluginKey];
         if (controller) {
             controller.title = row.title;
