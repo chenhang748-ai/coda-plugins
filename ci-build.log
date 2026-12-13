@@ -91,12 +91,22 @@ Sources/Shelf/CodaPluginShelf.m:1190:5: warning: property access result unused -
       |         ~~~~~~~~~~~~~~~~
  1201 |     }].resume;
       |     ~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:1611:31: error: use of undeclared identifier 'MPNowPlayingInfoPropertyPlaybackDuration'; did you mean 'MPNowPlayingInfoPropertyPlaybackRate'?
- 1611 |     NSNumber *duration = info[MPNowPlayingInfoPropertyPlaybackDuration];
-      |                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-      |                               MPNowPlayingInfoPropertyPlaybackRate
-/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/MediaPlayer.framework/Headers/MPNowPlayingInfoCenter.h:86:28: note: 'MPNowPlayingInfoPropertyPlaybackRate' declared here
-   86 | MP_EXTERN NSString * const MPNowPlayingInfoPropertyPlaybackRate MP_API(ios(5.0), macos(10.12.2), watchos(5.0)); // NSNumber (double)
-      |                            ^
-5 warnings and 1 error generated.
+Sources/Shelf/CodaPluginShelf.m:224:13: warning: function 'CodaShelfCollectCapsules' is not needed and will not be emitted [-Wunneeded-internal-declaration]
+  224 | static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *result, NSInteger depth) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~
+Sources/Shelf/CodaPluginShelf.m:1607:13: warning: unused function 'CodaShelfPlayingNow' [-Wunused-function]
+ 1607 | static BOOL CodaShelfPlayingNow(void) {
+      |             ^~~~~~~~~~~~~~~~~~~
+7 warnings generated.
+Undefined symbols for architecture arm64:
+  "_AVAudioSessionCategoryPlayback", referenced from:
+      -[CodaShelf activatePlaybackSession] in CodaPluginShelf-7a0ec4.o
+  "_AVAudioSessionInterruptionNotification", referenced from:
+      -[CodaShelf installAudioGuard] in CodaPluginShelf-7a0ec4.o
+  "_AVAudioSessionModeDefault", referenced from:
+      -[CodaShelf activatePlaybackSession] in CodaPluginShelf-7a0ec4.o
+  "_OBJC_CLASS_$_AVAudioSession", referenced from:
+       in CodaPluginShelf-7a0ec4.o
+ld: symbol(s) not found for architecture arm64
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
 make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginShelf.dylib] Error 1
