@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.26";
+static NSString *const CodaShelfVersion = @"2.27";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1619,6 +1619,7 @@ static BOOL CodaShelfAppBackgrounded = NO;
 static CFTimeInterval CodaShelfBackgroundedAt = 0;
 static char CodaShelfPauseMapKey;
 static BOOL (*CodaShelfOriginalSetActive)(id, SEL, BOOL, NSError **) = NULL;
+static BOOL (*CodaShelfOriginalSetCategory)(id, SEL, NSString *, NSString *, AVAudioSessionCategoryOptions, NSError **) = NULL;
 
 static BOOL CodaShelfPlayingNow(void) {
     NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
@@ -1662,6 +1663,20 @@ static BOOL CodaShelfSetActiveHook(id self, SEL _cmd, BOOL active, NSError **err
     }
     if (CodaShelfOriginalSetActive) return CodaShelfOriginalSetActive(self, _cmd, active, error);
     return YES;
+}
+
+static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSString *mode,
+                                     AVAudioSessionCategoryOptions options, NSError **error) {
+    NSString *fixed = category;
+    if ([category isEqualToString:AVAudioSessionCategoryAmbient] ||
+        [category isEqualToString:AVAudioSessionCategorySoloAmbient]) {
+        fixed = AVAudioSessionCategoryPlayback;
+        NSLog(@"[CodaShelf] 音频类别 %@ -> playback", category);
+    }
+    if (CodaShelfOriginalSetCategory) {
+        return CodaShelfOriginalSetCategory(self, _cmd, fixed, mode, options, error);
+    }
+    return NO;
 }
 
 - (void)activatePlaybackSession {
@@ -1733,6 +1748,16 @@ static BOOL CodaShelfSetActiveHook(id self, SEL _cmd, BOOL active, NSError **err
     if (setActive && !CodaShelfOriginalSetActive) {
         CodaShelfOriginalSetActive = (BOOL (*)(id, SEL, BOOL, NSError **))method_getImplementation(setActive);
         method_setImplementation(setActive, (IMP)CodaShelfSetActiveHook);
+    }
+
+    // CodaAudioFX 会把音频类别设成 ambient / soloAmbient，这两种类别一锁屏就静音，
+    // 表现就是「息屏歌曲暂停」。这里只把它改回 playback，别的类别一概不动。
+    Method setCategory = class_getInstanceMethod(sessionClass, @selector(setCategory:mode:options:error:));
+    if (setCategory && !CodaShelfOriginalSetCategory) {
+        CodaShelfOriginalSetCategory =
+            (BOOL (*)(id, SEL, NSString *, NSString *, AVAudioSessionCategoryOptions, NSError **))
+            method_getImplementation(setCategory);
+        method_setImplementation(setCategory, (IMP)CodaShelfSetCategoryHook);
     }
 
     NSLog(@"[CodaShelf] 息屏播放守护已安装");
