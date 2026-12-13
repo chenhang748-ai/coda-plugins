@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.29";
+static NSString *const CodaShelfVersion = @"2.30";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1682,7 +1682,6 @@ static void CodaShelfHideView(UIView *view) {
 /// 同时保证 AVAudioSession 一直是 playback 且 active，锁屏后继续放。
 static BOOL CodaShelfAppBackgrounded = NO;
 static CFTimeInterval CodaShelfBackgroundedAt = 0;
-static char CodaShelfPauseMapKey;
 static BOOL (*CodaShelfOriginalSetActive)(id, SEL, BOOL, NSError **) = NULL;
 static BOOL (*CodaShelfOriginalSetCategory)(id, SEL, NSString *, NSString *, AVAudioSessionCategoryOptions, NSError **) = NULL;
 
@@ -1698,39 +1697,6 @@ static BOOL CodaShelfShouldHoldPause(void) {
     if (!CodaShelfAppBackgrounded) return NO;
     if (CACurrentMediaTime() - CodaShelfBackgroundedAt > 6.0) return NO;
     return YES;
-}
-
-static IMP CodaShelfOriginalPauseIMP(id target, SEL sel) {
-    Class cls = object_getClass(target);
-    while (cls) {
-        NSDictionary *map = objc_getAssociatedObject(cls, &CodaShelfPauseMapKey);
-        NSValue *boxed = map[NSStringFromSelector(sel)];
-        if (boxed) return boxed.pointerValue;
-        cls = class_getSuperclass(cls);
-    }
-    return NULL;
-}
-
-/// 只有自己方法列表里就有这个 selector 才算「自己声明」，避免改到父类造成递归。
-static BOOL CodaShelfClassDeclaresSelector(Class cls, SEL sel) {
-    unsigned int count = 0;
-    Method *methods = class_copyMethodList(cls, &count);
-    BOOL found = NO;
-    for (unsigned int index = 0; index < count; index++) {
-        if (method_getName(methods[index]) == sel) { found = YES; break; }
-    }
-    free(methods);
-    return found;
-}
-
-static void CodaShelfPauseHook(id self, SEL _cmd) {
-    if (CodaShelfShouldHoldPause() && CodaShelfBool(@"KeepPlayingWhenLocked", YES)) {
-        NSLog(@"[CodaShelf] 息屏时拦下一次 pause：%@", NSStringFromClass(object_getClass(self)));
-        [[CodaShelf sharedShelf] activatePlaybackSession];
-        return;
-    }
-    IMP original = CodaShelfOriginalPauseIMP(self, _cmd);
-    if (original) ((void (*)(id, SEL))original)(self, _cmd);
 }
 
 static BOOL CodaShelfSetActiveHook(id self, SEL _cmd, BOOL active, NSError **error) {
@@ -1799,28 +1765,6 @@ static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSSt
                     usingBlock:^(__unused NSNotification *note) {
         [weakSelf activatePlaybackSession];
     }];
-
-    // 把播放器里的 pause 换成可拦截的版本。只处理「自己声明了 pause」的类，
-    // 继承来的不碰：否则 setImplementation 会改到父类，再存一次就成了自递归，启动即崩。
-    unsigned int count = 0;
-    Class *classes = objc_copyClassList(&count);
-    for (unsigned int index = 0; index < count; index++) {
-        Class cls = classes[index];
-        if (![cls instancesRespondToSelector:@selector(pause)]) continue;
-        if (![cls instancesRespondToSelector:@selector(play)]) continue;
-        if (!CodaShelfClassDeclaresSelector(cls, @selector(pause))) continue;
-        Method method = class_getInstanceMethod(cls, @selector(pause));
-        if (!method) continue;
-        if (method_getImplementation(method) == (IMP)CodaShelfPauseHook) continue;
-        NSMutableDictionary *map = objc_getAssociatedObject(cls, &CodaShelfPauseMapKey);
-        if (!map) {
-            map = [NSMutableDictionary dictionary];
-            objc_setAssociatedObject(cls, &CodaShelfPauseMapKey, map, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        map[NSStringFromSelector(@selector(pause))] = [NSValue valueWithPointer:method_getImplementation(method)];
-        method_setImplementation(method, (IMP)CodaShelfPauseHook);
-    }
-    free(classes);
 
     // Coda 有可能是直接给音频会话 setActive:NO 停掉的。
     Class sessionClass = NSClassFromString(@"AVAudioSession");
