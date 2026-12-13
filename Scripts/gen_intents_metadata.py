@@ -36,18 +36,25 @@ def nm_symbols(dylib: str):
 
 
 def pick(symbols, type_name: str):
-    """在符号表里找某个 struct 的类型元数据符号（以 V 结尾，含类型名）。"""
-    suffix_candidates = []
-    for sym in symbols:
-        if not sym.startswith("_$s") or not sym.endswith("V"):
-            continue
-        if type_name in sym:
-            suffix_candidates.append(sym)
-    if not suffix_candidates:
-        raise SystemExit(f"符号表里找不到 {type_name} 的类型元数据，检查 dylib 是否编进去了")
-    # 取最短的那个，避免匹配到方法签名（方法符号更长）
-    suffix_candidates.sort(key=len)
-    return suffix_candidates[0]
+    """在符号表里找某个 struct 的类型元数据符号。
+
+    注意：Swift 会给类型名做前缀压缩，比如 module 叫 CodaIOS 时
+    `CodaPlayIntent` 会被编码成 `...0A10PlayIntentV`，整串里并不出现
+    "CodaPlayIntent"。所以只能按「结尾的标识符片段」匹配。
+    """
+    # 由长到短，避免 PlayIntent 命中 PlayPauseIntent
+    order = ["CodaPlayPauseIntent", "CodaPauseIntent", "CodaPlayIntent", "CodaAppShortcuts"]
+    tail_names = {name: name.replace("Coda", "", 1) for name in order}
+    target = tail_names.get(type_name, type_name)
+    hits = [s for s in symbols
+            if s.startswith("_$s") and s.endswith("V") and s.endswith(target + "V")]
+    if not hits:
+        raise SystemExit(
+            f"符号表里找不到 {type_name} 的类型元数据（找结尾 {target}V）。\n"
+            + "\n".join(s for s in symbols if "Intent" in s or "Shortcut" in s)[:2000]
+        )
+    hits.sort(key=len)
+    return hits[0]
 
 
 def main():
