@@ -61,6 +61,15 @@ cp -R "${APPEX}" "${APP}/PlugIns/"
 echo "==> 补 Info.plist"
 python3 "${ROOT}/Scripts/patch_plist.py" "${APP}/Info.plist"
 
+# 快捷指令意图（可选）：dylib + Metadata.appintents，两者必须成对出现
+if [[ -f "${ROOT}/build/CodaIntents.dylib" ]]; then
+  echo "==> 注入 App Intents"
+  cp "${ROOT}/build/CodaIntents.dylib" "${APP}/Frameworks/"
+  python3 "${ROOT}/Scripts/add_load_command.py" "${BIN}" "@executable_path/Frameworks/CodaIntents.dylib"
+  rm -rf "${APP}/Metadata.appintents"
+  cp -R "${ROOT}/build/Metadata.appintents" "${APP}/"
+fi
+
 sign() {
   if command -v ldid >/dev/null 2>&1; then
     ldid -S "$1"
@@ -72,6 +81,9 @@ sign() {
 echo "==> 签名（嵌套 → 外层）"
 sign "${APP}/Frameworks/CodaAutoPlay.dylib"
 sign "${APP}/Frameworks/CodaLiveActivity.dylib"
+if [[ -f "${APP}/Frameworks/CodaIntents.dylib" ]]; then
+  sign "${APP}/Frameworks/CodaIntents.dylib"
+fi
 if [[ -d "${APP}/PlugIns/CodaPluginsLiveActivity.appex" ]]; then
   # 扩展里的可执行文件与 bundle 都要签
   find "${APP}/PlugIns/CodaPluginsLiveActivity.appex" -type f -perm -111 -maxdepth 1 -exec sign {} \;

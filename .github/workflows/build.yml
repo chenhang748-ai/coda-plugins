@@ -37,8 +37,19 @@ jobs:
         run: |
           file build/CodaAutoPlay.dylib
           file build/CodaLiveActivity.dylib
+          file build/CodaIntents.dylib
           /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' \
             build/CodaPluginsLiveActivity.appex/Info.plist
+          echo "--- 意图符号"
+          nm -arch arm64 build/CodaIntents.dylib | grep -E 'IntentV|AppShortcutsV' | head -n 20
+          echo "--- 元数据里的 mangled name"
+          python3 - <<'PY'
+          import json
+          meta = json.load(open("build/Metadata.appintents/extract.actionsdata"))
+          for key, entry in meta["actions"].items():
+              print(key, "->", entry["mangledTypeName"])
+          print("shortcut provider ->", meta["autoShortcutProviderMangledName"])
+          PY
 
       - name: 记录失败日志
         if: failure()
@@ -56,4 +67,6 @@ jobs:
           path: |
             build/CodaAutoPlay.dylib
             build/CodaLiveActivity.dylib
+            build/CodaIntents.dylib
             build/CodaPluginsLiveActivity.appex
+            build/Metadata.appintents

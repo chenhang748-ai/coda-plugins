@@ -6,9 +6,9 @@ BUILD := $(ROOT)/build
 CFLAGS := -target $(TARGET) -isysroot $(SDK) -fobjc-arc -O2 -Wall
 SWIFTFLAGS := -target $(TARGET) -sdk $(SDK) -O -swift-version 5
 
-.PHONY: all dylibs widget clean
+.PHONY: all dylibs widget intents clean
 
-all: dylibs widget
+all: dylibs widget intents
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -33,6 +33,16 @@ $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttribu
 		$(BUILD)/Bootstrap.o \
 		-framework UIKit -framework MediaPlayer -framework ActivityKit \
 		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
+
+intents: $(BUILD)/CodaIntents.dylib
+	python3 Scripts/gen_intents_metadata.py $(BUILD)/CodaIntents.dylib \
+		Resources/Metadata.appintents $(BUILD)/Metadata.appintents
+
+$(BUILD)/CodaIntents.dylib: Sources/Intents/CodaIntents.swift | $(BUILD)
+	swiftc $(SWIFTFLAGS) -module-name CodaIOS -emit-library -o $@ \
+		Sources/Intents/CodaIntents.swift \
+		-framework AppIntents -framework MediaPlayer -framework AVFoundation -framework UIKit \
+		-Xlinker -install_name -Xlinker @rpath/CodaIntents.dylib
 
 widget:
 	cd Sources/Widget && xcodegen generate

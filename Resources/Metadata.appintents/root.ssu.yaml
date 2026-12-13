@@ -1,0 +1,55 @@
+apiVersion: ssu/v1
+nlu:
+  shortcuts:
+    bundleIdentifier: wow.caicai.coda
+    intents:
+    - metadata:
+        name: CodaPlayIntent_0
+        title: 播放
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }用 ${+applicationName} 播放'
+    - metadata:
+        name: CodaPauseIntent_1
+        title: 暂停
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }用 ${+applicationName} 暂停'
+    - metadata:
+        name: CodaPlayPauseIntent_2
+        title: 播放/暂停
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }用 ${+applicationName} 播放暂停'
+    - metadata:
+        name: +negative
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }${+standardAppShortcutNegatives}'
+variables:
+- name: +applicationName
+  type: ssu/expansion
+  definitions:
+  - locale: en
+    synomyms:
+    - Coda
+- name: +prefix
+  type: ssu/expansion
+  definitions:
+  - locale: en
+    synomyms:
+      $ref: ssu://Resources/prefix/en.yaml
+- name: +standardAppShortcutNegatives
+  type: ssu/expansion
+  definitions:
+  - locale: en
+    synomyms:
+      $ref: ssu://Resources/standardAppShortcutNegatives/en.yaml
