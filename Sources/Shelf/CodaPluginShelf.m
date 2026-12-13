@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.24";
+static NSString *const CodaShelfVersion = @"2.25";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -516,7 +516,7 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == 0) return 2;
     if (section == 1) return 3;
-    return 1;
+    return 2;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
@@ -526,7 +526,8 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 2) return @"两个能力都来自 xxbcf/Coda 的 official-live 分支，本包做成了注入版。";
+    if (section == 0) return @"息屏守护在插件层完成：锁屏那一下拦下暂停，并把音频会话重新激活；不动 Coda 的音频类别，车载与灵动岛显示照旧。";
+    if (section == 2) return @"自动播放与快捷指令来自 xxbcf/Coda 的 official-live 分支，本包做成了注入版。";
     return nil;
 }
 
@@ -561,8 +562,13 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
         return cell;
     }
 
-    cell.textLabel.text = @"蓝牙 / CarPlay 自动化";
-    cell.detailTextLabel.text = @"触发条件选车机蓝牙接入，动作选「Coda 播放」，关掉「运行前询问」，上车即续播。";
+    if (indexPath.row == 0) {
+        cell.textLabel.text = @"蓝牙 / CarPlay 自动化";
+        cell.detailTextLabel.text = @"触发条件选车机蓝牙接入，动作选「Coda 播放」，关掉「运行前询问」，上车即续播。";
+    } else {
+        cell.textLabel.text = @"灵动岛 / 锁屏实时活动";
+        cell.detailTextLabel.text = @"播放时灵动岛和锁屏显示当前歌曲，点一下跳回 Coda。锁屏能继续放说明这一项正常。";
+    }
     return cell;
 }
 
