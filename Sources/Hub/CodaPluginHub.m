@@ -394,7 +394,7 @@ static NSString *CodaHubButtonTitle(UIButton *button) {
     CodaHubCollectButtons(window, all, 0);
 
     BOOL sawForeign = NO;
-    CGRect pillRectInBar = CGRectZero;
+    CGRect pillRectInBar = CGRectMake(0, 0, 0, 0);
     BOOL hasPillRect = NO;
 
     for (UIButton *button in all) {
