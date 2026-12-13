@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.3";
+static NSString *const CodaShelfVersion = @"2.4";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -241,7 +241,7 @@ static BOOL CodaShelfViewIsForeignEntry(UIView *view) {
     if (text.length == 0) return NO;
     if ([text containsString:@"完成"] || [text containsString:@"取消"] ||
         [text containsString:@"返回"] || [text containsString:@"关闭"]) return NO;
-    return [text containsString:@"插件"] || [text containsString:@"歌词"];
+    return [text isEqualToString:@"歌词显示"] || [text isEqualToString:@"x插件"];
 }
 
 static IMP CodaShelfOriginalAddSubview = NULL;
@@ -286,8 +286,7 @@ static void CodaShelfInstallAddSubviewHook(void) {
 static BOOL CodaShelfItemIsForeign(UIBarButtonItem *item) {
     if (!item) return NO;
     NSString *title = item.title ?: @"";
-    if ([title isEqualToString:@"歌词显示"] || [title isEqualToString:@"插件"] ||
-        [title isEqualToString:@"x插件"]) return YES;
+    if ([title isEqualToString:@"歌词显示"] || [title isEqualToString:@"x插件"]) return YES;
     UIView *custom = item.customView;
     if (custom) {
         if (CodaShelfIsForeignTag(custom.tag)) return YES;
@@ -404,7 +403,7 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 - (instancetype)init {
     self = [super initWithStyle:UITableViewStyleInsetGrouped];
     if (self) {
-        self.title = @"插件";
+        self.title = @"插件收纳";
         self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     }
     return self;
@@ -443,11 +442,24 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 - (void)rebuild {
     NSMutableArray *built = [NSMutableArray array];
 
+    // 本包自带的三个功能也作为入口列出来（不带开关，点一下切换状态）。
+    [built addObject:@[
+        [CodaShelfRow switchRow:@"上车自动播放"
+                         detail:@"检测到车机音频输出后自动续播，重启 App 生效"
+                            key:@"AutoplayEnabled"],
+        [CodaShelfRow switchRow:@"灵动岛实时活动"
+                         detail:@"锁屏与灵动岛显示当前播放，点击回到 Coda"
+                            key:@"LiveActivityEnabled"],
+    ]];
+
     NSMutableArray *plugins = [NSMutableArray array];
     for (NSString *key in [CodaShelf sharedShelf].installedPlugins) {
         [plugins addObject:[CodaShelfRow pluginRow:key]];
     }
     if (plugins.count > 0) [built addObject:plugins];
+
+    [built addObject:@[[CodaShelfRow linkRow:@"关于插件收纳"
+                                      detail:[NSString stringWithFormat:@"版本 %@", CodaShelfVersion]]]];
 
     self.sections = built;
 }
@@ -480,12 +492,11 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
     if (row.prefKey.length > 0) {
-        UISwitch *toggle = [[UISwitch alloc] init];
-        toggle.on = CodaShelfBool(row.prefKey, YES);
-        objc_setAssociatedObject(toggle, &CodaShelfKeyAssociation, row.prefKey, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = toggle;
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        // 只显示状态，不放开关按钮；点一下整行切换。
+        cell.accessoryType = CodaShelfBool(row.prefKey, YES)
+            ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        cell.accessoryView = nil;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     } else if (row.pluginKey.length > 0) {
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     }
@@ -521,7 +532,16 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     CodaShelfRow *row = self.sections[indexPath.section][indexPath.row];
-    if (row.prefKey.length > 0) return;
+
+    if (row.prefKey.length > 0) {
+        BOOL on = CodaShelfBool(row.prefKey, YES);
+        CodaShelfSetBool(row.prefKey, !on);
+        [tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationNone];
+        if ([row.prefKey isEqualToString:@"AutoplayEnabled"]) {
+            [self presentAlertTitle:@"已保存" message:@"上车自动播放的开关在 App 重启后生效。"];
+        }
+        return;
+    }
 
     if ([row.title isEqualToString:@"快捷指令"]) {
         [self presentAlertTitle:@"快捷指令"
@@ -662,7 +682,7 @@ static void CodaShelfHideView(UIView *view) {
         NSString *text = CodaShelfTitleOf(view);
         BOOL byTag = CodaShelfIsForeignTag(view.tag);
         BOOL byText = text.length > 0 &&
-            ([text isEqualToString:@"歌词显示"] || [text isEqualToString:@"插件"] || [text isEqualToString:@"x插件"]);
+            ([text isEqualToString:@"歌词显示"] || [text isEqualToString:@"x插件"]);
 
         // 按 tag 的入口不论位置一律隐掉；按文字的只在导航栏那一带处理，避免误伤正文。
         if (!byTag) {
