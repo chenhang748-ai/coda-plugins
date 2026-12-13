@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.23";
+static NSString *const CodaShelfVersion = @"2.24";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1662,10 +1662,9 @@ static BOOL CodaShelfSetActiveHook(id self, SEL _cmd, BOOL active, NSError **err
     static AVAudioSession *session = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ session = AVAudioSession.sharedInstance; });
-    [session setCategory:AVAudioSessionCategoryPlayback
-                  mode:AVAudioSessionModeDefault
-               options:0
-                 error:nil];
+    // 不改类别：Coda 自己设的就是 playback，改类别会把「正在播放」的灵动岛和车载显示顶掉。
+    // 这里只负责把会话重新激活，别让锁屏那一下把它停掉。
+    if (session.category == nil) return;
     [session setActive:YES error:nil];
 }
 
