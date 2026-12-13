@@ -29,7 +29,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.36";
+static NSString *const CodaShelfVersion = @"2.37";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1950,22 +1950,79 @@ static void CodaShelfReapplySafariNow(void) {
     CodaShelfSafariReapplying = NO;
 }
 
+#pragma mark 播放条重建时的封面/按钮补位
+
+static __weak UIWindow *CodaShelfBarWindow = nil;
+static CGRect CodaShelfBarRect = CGRectZero;
+
+static BOOL CodaShelfSafariActive(void) {
+    Class managerClass = NSClassFromString(@"CodaTweakManager");
+    if (!managerClass) return NO;
+    id manager = ((id (*)(id, SEL))objc_msgSend)((id)managerClass, sel_registerName("sharedManager"));
+    if (!manager) return NO;
+    id style = ((id (*)(id, SEL))objc_msgSend)(manager, sel_registerName("readStyle"));
+    if (![style isKindOfClass:NSString.class] || ![style isEqualToString:@"safari"]) return NO;
+    id host = ((id (*)(id, SEL))objc_msgSend)(manager, sel_registerName("barHost"));
+    return host != nil;
+}
+
+/// 拿当前屏幕上已经画出来的那一帧（还没提交新一帧，所以拍到的是重建前旧条的样子）
+static UIImage *CodaShelfSnapshotRect(UIWindow *window, CGRect rect) {
+    if (!window || rect.size.width < 1 || rect.size.height < 1) return nil;
+    if (CGRectIsEmpty(window.bounds)) return nil;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:rect.size];
+    CGRect bounds = window.bounds;
+    CGPoint origin = rect.origin;
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        CGContextTranslateCTM(ctx.CGContext, -origin.x, -origin.y);
+        [window drawViewHierarchyInRect:bounds afterScreenUpdates:NO];
+    }];
+}
+
+/// 播放条被重建的头两百毫秒里，封面图和播放/暂停图标还是空的。
+/// 用重建前那一帧盖上，等内容都载入好了再撤掉，眼睛就看不到中间那段。
+static void CodaShelfCoverBarWithOldFrame(UIWindow *window) {
+    if (!window) return;
+    UIView *stale = [window viewWithTag:0x53484632];
+    [stale removeFromSuperview];
+    UIImage *image = CodaShelfSnapshotRect(window, CodaShelfBarRect);
+    if (!image) return;
+    UIImageView *cover = [[UIImageView alloc] initWithImage:image];
+    cover.tag = 0x53484632;
+    cover.frame = CodaShelfBarRect;
+    cover.userInteractionEnabled = NO;
+    cover.alpha = 1.0;
+    [window addSubview:cover];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.22 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [cover removeFromSuperview];
+    });
+}
+
 static void CodaShelfDidMoveToWindowHook(id self, SEL _cmd) {
     if (CodaShelfOriginalDidMoveToWindow) CodaShelfOriginalDidMoveToWindow(self, _cmd);
     if (CodaShelfSafariReapplying) return;
     if (![self isKindOfClass:UIView.class]) return;
     if (!CodaShelfBool(@"SafariFlashGuard", YES)) return;
-    if (!CodaShelfLooksLikeBottomBar((UIView *)self)) return;
-    if (CodaShelfSafariPending) return;
-    CodaShelfSafariPending = YES;
-    // 下一轮主队列：还在这次渲染提交之前，接回去就不会被画出来
-    dispatch_async(dispatch_get_main_queue(), ^{
-        CodaShelfSafariPending = NO;
-        CFTimeInterval now = CACurrentMediaTime();
-        if (now - CodaShelfLastSafariReapply < 0.08) return;
-        CodaShelfLastSafariReapply = now;
-        CodaShelfReapplySafariNow();
-    });
+    UIView *view = (UIView *)self;
+    if (!CodaShelfLooksLikeBottomBar(view)) return;
+    if (!CodaShelfSafariActive()) return;
+    UIWindow *window = view.window;
+    if (!window) return;
+    if (!CodaShelfSafariPending) {
+        CodaShelfCoverBarWithOldFrame(window);
+        CodaShelfSafariPending = YES;
+        // 下一轮主队列：还在这次渲染提交之前，接回去就不会被画出来
+        dispatch_async(dispatch_get_main_queue(), ^{
+            CodaShelfSafariPending = NO;
+            CFTimeInterval now = CACurrentMediaTime();
+            if (now - CodaShelfLastSafariReapply < 0.08) return;
+            CodaShelfLastSafariReapply = now;
+            CodaShelfReapplySafariNow();
+        });
+    }
+    CodaShelfBarWindow = window;
+    CodaShelfBarRect = [view convertRect:view.bounds toView:window];
 }
 
 static void CodaShelfApplySafariStyleHook(id self, SEL _cmd) {
