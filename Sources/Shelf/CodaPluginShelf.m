@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.2";
+static NSString *const CodaShelfVersion = @"2.3";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -403,8 +403,35 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 
 - (instancetype)init {
     self = [super initWithStyle:UITableViewStyleInsetGrouped];
-    if (self) { self.title = @"插件"; }
+    if (self) {
+        self.title = @"插件";
+        self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    }
     return self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAutomatic;
+    // 顶部留白压到最小，别让列表从半屏才开始。
+    self.tableView.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, CGFLOAT_MIN)];
+    self.tableView.sectionHeaderHeight = CGFLOAT_MIN;
+
+    UIBarButtonItem *back = [[UIBarButtonItem alloc] initWithTitle:@"返回"
+                                                            style:UIBarButtonItemStylePlain
+                                                           target:self
+                                                           action:@selector(goBack)];
+    self.navigationItem.leftBarButtonItem = back;
+}
+
+- (void)goBack {
+    UINavigationController *nav = self.navigationController;
+    if (nav && nav.viewControllers.count > 1) {
+        [nav popViewControllerAnimated:YES];
+    } else {
+        [self dismissViewControllerAnimated:YES completion:nil];
+    }
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -416,30 +443,11 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 - (void)rebuild {
     NSMutableArray *built = [NSMutableArray array];
 
-    [built addObject:@[
-        [CodaShelfRow switchRow:@"上车自动播放"
-                         detail:@"检测到车机音频输出后自动续播，重启 App 生效"
-                            key:@"AutoplayEnabled"],
-        [CodaShelfRow switchRow:@"灵动岛实时活动"
-                         detail:@"锁屏与灵动岛显示当前播放，点击回到 Coda"
-                            key:@"LiveActivityEnabled"],
-        [CodaShelfRow switchRow:@"歌词增强"
-                         detail:@"锁屏歌词与样式，点按进入它自己的设置页"
-                            key:@"LyricsEnabled"],
-    ]];
-
-    NSMutableArray *notes = [NSMutableArray array];
-    [notes addObject:[CodaShelfRow linkRow:@"快捷指令" detail:@"播放 / 暂停 / 播放暂停，可在快捷指令 App 里搜索 Coda 添加"]];
-    [built addObject:notes];
-
     NSMutableArray *plugins = [NSMutableArray array];
     for (NSString *key in [CodaShelf sharedShelf].installedPlugins) {
         [plugins addObject:[CodaShelfRow pluginRow:key]];
     }
     if (plugins.count > 0) [built addObject:plugins];
-
-    [built addObject:@[[CodaShelfRow linkRow:@"关于插件收纳"
-                                      detail:[NSString stringWithFormat:@"版本 %@", CodaShelfVersion]]]];
 
     self.sections = built;
 }
@@ -448,13 +456,10 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return self.sections[section].count; }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (section == 0) return @"插件合集";
-    if (self.sections.count >= 4 && section == 2) return @"第三方插件";
-    return @"";
+    return nil;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 0) return @"开关写入 Documents/CodaPlugins.plist，与插件本体共用同一份配置。";
     return nil;
 }
 
