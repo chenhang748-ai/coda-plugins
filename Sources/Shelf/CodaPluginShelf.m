@@ -472,6 +472,14 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 
 #pragma mark - 插件信息
 
+@interface CodaShelfPluginMeta : NSObject
+@property (nonatomic, copy) NSString *key;
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic, copy) NSString *version;
+@property (nonatomic, copy) NSString *repo;
+@property (nonatomic, copy) NSString *summary;
+@end
+
 /// 从插件自己的二进制里读它写死的仓库地址（形如 github.com/owner/repo），
 /// 这样「检测更新」用的是插件作者自己声明的地址，而不是我们猜的。
 static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
