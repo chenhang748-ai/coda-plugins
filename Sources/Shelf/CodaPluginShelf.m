@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.6";
+static NSString *const CodaShelfVersion = @"2.7";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -763,7 +763,28 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
+- (void)installTextBackOn:(UIViewController *)controller {
+    if (!controller) return;
+    __weak UIViewController *weakController = controller;
+    controller.navigationItem.hidesBackButton = YES;
+    UIBarButtonItem *back = [[UIBarButtonItem alloc] initWithTitle:@"返回"
+                                                            style:UIBarButtonItemStylePlain
+                                                           target:nil
+                                                           action:nil];
+    back.primaryAction = [UIAction actionWithHandler:^(__unused UIAction *action) {
+        UIViewController *strongController = weakController;
+        UINavigationController *nav = strongController.navigationController;
+        if (nav && nav.viewControllers.count > 1) {
+            [nav popViewControllerAnimated:YES];
+        } else {
+            [strongController dismissViewControllerAnimated:YES completion:nil];
+        }
+    }];
+    controller.navigationItem.leftBarButtonItem = back;
+}
+
 - (void)pushController:(UIViewController *)controller {
+    [self installTextBackOn:controller];
     if (self.navigationController) {
         [self.navigationController pushViewController:controller animated:YES];
         return;
@@ -1066,8 +1087,8 @@ static void CodaShelfHideView(UIView *view) {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
     button.tag = CodaShelfButtonTag;
     [button setTitle:@"插件" forState:UIControlStateNormal];
-    button.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    [button setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
+    button.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    [button setTitleColor:UIColor.systemRedColor forState:UIControlStateNormal];
     button.clipsToBounds = NO;
 
     UIVisualEffect *effect = [self glassEffect];
@@ -1134,22 +1155,29 @@ static void CodaShelfHideView(UIView *view) {
 
     CGRect barFrame = [host convertRect:bar.bounds fromView:bar];
 
-    // 固定贴在导航栏左上角的那一横条里，和「完成」同一条基线，不再跟着可能误判的胶囊跑。
-    CGFloat barH = barFrame.size.height;
-    CGFloat lineH = MIN(barH, 44.0);
-    CGFloat buttonH = 34.0;
-    CGFloat originY = barFrame.origin.y + MAX((lineH - buttonH) / 2.0, 2.0);
-    CGRect frame = CGRectMake(barFrame.origin.x + 16.0, originY, 84.0, buttonH);
+    // 尺寸对齐右侧「完成」那颗胶囊：同一个高度、同一条基线，只把横向位置留在左边。
+    CGRect finishRect = CGRectZero;
+    NSMutableArray<UIView *> *views = [NSMutableArray array];
+    CodaShelfCollectAllViews(bar, views, 0);
+    for (UIView *view in views) {
+        if ([CodaShelfTitleOf(view) isEqualToString:@"完成"] && view.bounds.size.width > 20) {
+            finishRect = [host convertRect:view.bounds fromView:view];
+            break;
+        }
+    }
 
-    // 如果这次真的量到了入口胶囊，就顺手对齐它的高度和左缘。
-    if (self.hasPillRect && self.lastPillRectInBar.size.height > 6 &&
-        self.lastPillRectInBar.size.height < 40 &&
-        CGRectGetMidY(self.lastPillRectInBar) < 44.0) {
-        CGRect pill = self.lastPillRectInBar;
-        frame = CGRectMake(barFrame.origin.x + MAX(pill.origin.x, 12.0),
-                           barFrame.origin.y + MAX(pill.origin.y, 2.0),
-                           MIN(MAX(pill.size.width, 72), 92),
-                           MIN(MAX(pill.size.height, 30), 36));
+    CGRect frame;
+    if (finishRect.size.width > 20 && finishRect.size.height > 20 && finishRect.size.height < 60) {
+        frame = CGRectMake(barFrame.origin.x + MAX(finishRect.origin.x - barFrame.origin.x, 12.0),
+                           finishRect.origin.y,
+                           finishRect.size.width,
+                           finishRect.size.height);
+    } else {
+        CGFloat barH = barFrame.size.height;
+        CGFloat lineH = MIN(barH, 44.0);
+        CGFloat buttonH = 34.0;
+        CGFloat originY = barFrame.origin.y + MAX((lineH - buttonH) / 2.0, 2.0);
+        frame = CGRectMake(barFrame.origin.x + 16.0, originY, 84.0, buttonH);
     }
 
     if (button.superview != host) {
