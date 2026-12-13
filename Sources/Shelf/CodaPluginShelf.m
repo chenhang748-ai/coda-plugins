@@ -1952,8 +1952,8 @@ static void CodaShelfReapplySafariNow(void) {
 
 #pragma mark 播放条重建时的封面/按钮补位
 
-static __weak UIWindow *CodaShelfBarWindow = nil;
-static CGRect CodaShelfBarRect = CGRectZero;
+static __weak UIWindow *CodaShelfBarWindow;
+static CGRect CodaShelfBarRect;
 
 static BOOL CodaShelfSafariActive(void) {
     Class managerClass = NSClassFromString(@"CodaTweakManager");
