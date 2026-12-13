@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.13";
+static NSString *const CodaShelfVersion = @"2.14";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -714,8 +714,11 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
 
 static BOOL CodaShelfDylibInstalled(NSString *fileName) {
     if (fileName.length == 0) return NO;
-    NSString *path = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:fileName];
-    return [NSFileManager.defaultManager fileExistsAtPath:path];
+    NSString *root = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:fileName];
+    if ([NSFileManager.defaultManager fileExistsAtPath:root]) return YES;
+    NSString *frameworks = [[NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks"]
+                            stringByAppendingPathComponent:fileName];
+    return [NSFileManager.defaultManager fileExistsAtPath:frameworks];
 }
 
 @implementation CodaShelfPluginMeta
