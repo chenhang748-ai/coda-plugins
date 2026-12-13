@@ -17,7 +17,7 @@ dylibs: $(BUILD)/CodaAutoPlay.dylib $(BUILD)/CodaLiveActivity.dylib $(BUILD)/Cod
 
 $(BUILD)/CodaPluginHub.dylib: Sources/Hub/CodaPluginHub.m | $(BUILD)
 	clang $(CFLAGS) -dynamiclib \
-		-framework Foundation -framework UIKit \
+		-framework Foundation -framework UIKit -framework CoreGraphics \
 		-install_name @rpath/CodaPluginHub.dylib \
 		-o $@ $<
 
