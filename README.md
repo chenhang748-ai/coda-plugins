@@ -131,7 +131,7 @@ GitHub Actions 也会在 `macos-15` 上跑同样的流程，直接下 artifact �
 2. **MediaRemote 是私有 API**：App Store 不可用，仅限自签 / TrollStore。个别系统版本若拦了 `MRMediaRemoteSendCommand`，自动播放会静默失败（日志里有 `MediaRemote 不可用`）。
 3. **实时活动依赖 appex 签名**：appex 与主 App 的 team 不一致时，卡片不显示；重签工具要保留 `PlugIns/`。
 4. **和 v1.5 同装会重复**：v1.5 已自带实时活动，再注入会多一张卡片；自动播放也可能被两边各触发一次。二选一。
-5. **未在真机验证**：本仓库在 Windows 上完成，编译与注入需在 macOS 上跑一遍；代码按 iOS 16.2 SDK 的公开 API 编写，若 Xcode 版本较新出现 Swift 并发警告，按提示加 `@preconcurrency` 即可。
+5. **编译已通过，真机未验证**：GitHub Actions（macos-15 / Xcode 16.4 / iOS 18.5 SDK）已跑通 `make all`，三个产物都能生成；MediaRemote、ActivityKit 卡片、appex 签名还需要在真机上过一遍。
 
 ---
 
