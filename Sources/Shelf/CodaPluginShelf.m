@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.21";
+static NSString *const CodaShelfVersion = @"2.22";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -514,13 +514,13 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return 1;
+    if (section == 0) return 2;
     if (section == 1) return 3;
     return 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (section == 0) return @"上车自动续播";
+    if (section == 0) return @"播放行为";
     if (section == 1) return @"快捷指令动作";
     return @"怎么用";
 }
@@ -542,13 +542,15 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
 
     if (indexPath.section == 0) {
-        cell.textLabel.text = @"检测到车机就续播";
-        cell.detailTextLabel.text = @"蓝牙 / CarPlay 接入且播放器处于暂停时，自动续播上次那首。开关重启 App 后完全生效。";
-        UISwitch *toggle = [[UISwitch alloc] init];
-        toggle.on = CodaShelfBool(@"AutoplayEnabled", YES);
-        objc_setAssociatedObject(toggle, &CodaShelfKeyAssociation, @"AutoplayEnabled", OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = toggle;
+        if (indexPath.row == 0) {
+            cell.textLabel.text = @"检测到车机就续播";
+            cell.detailTextLabel.text = @"蓝牙 / CarPlay 接入且播放器处于暂停时，自动续播上次那首。开关重启 App 后完全生效。";
+            cell.accessoryView = [self switchForPref:@"AutoplayEnabled"];
+        } else {
+            cell.textLabel.text = @"息屏继续播放";
+            cell.detailTextLabel.text = @"锁屏、息屏后不打断播放，Coda 默认会在这里停一下。";
+            cell.accessoryView = [self switchForPref:@"KeepPlayingWhenLocked"];
+        }
         return cell;
     }
 
@@ -562,6 +564,14 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     cell.textLabel.text = @"蓝牙 / CarPlay 自动化";
     cell.detailTextLabel.text = @"触发条件选车机蓝牙接入，动作选「Coda 播放」，关掉「运行前询问」，上车即续播。";
     return cell;
+}
+
+- (UISwitch *)switchForPref:(NSString *)key {
+    UISwitch *toggle = [[UISwitch alloc] init];
+    toggle.on = CodaShelfBool(key, YES);
+    objc_setAssociatedObject(toggle, &CodaShelfKeyAssociation, key, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
+    return toggle;
 }
 
 - (void)toggleChanged:(UISwitch *)sender {
