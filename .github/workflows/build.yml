@@ -50,7 +50,7 @@ jobs:
           file build/CodaAutoPlay.dylib
           file build/CodaLiveActivity.dylib
           file build/CodaIntents.dylib
-          file build/CodaPluginHub.dylib
+          file build/CodaPluginShelf.dylib
           /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' \
             build/CodaPluginsLiveActivity.appex/Info.plist
           echo "--- 意图符号"
@@ -85,7 +85,7 @@ jobs:
             build/CodaAutoPlay.dylib
             build/CodaLiveActivity.dylib
             build/CodaIntents.dylib
-            build/CodaPluginHub.dylib
+            build/CodaPluginShelf.dylib
             build/CodaPluginsLiveActivity.appex
             build/Metadata.appintents
             build/gen-metadata

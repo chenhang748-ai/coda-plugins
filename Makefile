@@ -13,12 +13,12 @@ all: dylibs widget intents metadata
 $(BUILD):
 	mkdir -p $(BUILD)
 
-dylibs: $(BUILD)/CodaAutoPlay.dylib $(BUILD)/CodaLiveActivity.dylib $(BUILD)/CodaPluginHub.dylib
+dylibs: $(BUILD)/CodaAutoPlay.dylib $(BUILD)/CodaLiveActivity.dylib $(BUILD)/CodaPluginShelf.dylib
 
-$(BUILD)/CodaPluginHub.dylib: Sources/Hub/CodaPluginHub.m | $(BUILD)
+$(BUILD)/CodaPluginShelf.dylib: Sources/Shelf/CodaPluginShelf.m | $(BUILD)
 	clang $(CFLAGS) -dynamiclib \
-		-framework Foundation -framework UIKit -framework CoreGraphics \
-		-install_name @rpath/CodaPluginHub.dylib \
+		-framework Foundation -framework UIKit -framework CoreGraphics -framework QuartzCore \
+		-install_name @rpath/CodaPluginShelf.dylib \
 		-o $@ $<
 
 $(BUILD)/CodaAutoPlay.dylib: Sources/AutoPlay/CodaAutoPlay.m | $(BUILD)
