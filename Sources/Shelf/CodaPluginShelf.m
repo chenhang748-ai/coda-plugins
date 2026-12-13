@@ -437,25 +437,35 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
     if (silenced) return;
 
     Class cls = CodaShelfClassWithSuffix(@"CodaTweakManager");
-    SEL sel = NSSelectorFromString(@"addSettingsEntrySubviewButtonToNavBar:");
-    if (!cls || !sel) return;
-    Method method = class_getInstanceMethod(cls, sel);
-    if (!method) return;
+    if (!cls) return;
 
-    IMP noop = imp_implementationWithBlock(^(__unused id target, __unused UIView *bar) {});
-    method_setImplementation(method, noop);
+    IMP noop = imp_implementationWithBlock(^(__unused id target) {});
+    IMP noopBar = imp_implementationWithBlock(^(__unused id target, __unused UIView *bar) {});
+    BOOL patched = NO;
+    for (NSString *name in @[@"addSettingsEntrySubviewButtonToNavBar:", @"refreshSettingsEntryButton", @"startSettingsEntryTimer"]) {
+        SEL sel = NSSelectorFromString(name);
+        Method method = class_getInstanceMethod(cls, sel);
+        if (!method) continue;
+        IMP replacement = [name hasSuffix:@":"] ? noopBar : noop;
+        method_setImplementation(method, replacement);
+        patched = YES;
+    }
+    if (!patched) return;
     silenced = YES;
     NSLog(@"[CodaShelf] 已停用 CodaTweak 自带入口按钮");
 }
 
-/// 扫导航栏左侧，把第三方插件塞进来的胶囊连同容器一起删掉。
-/// 只处理设置页左侧区域，右上角的「完成」之类不会被误伤。
+/// 扫整个窗口里、贴着导航栏那一带的胶囊，把第三方插件塞进来的入口连同容器一起删掉。
+/// 有些插件不是把按钮加进导航栏，而是加在宿主控制器的视图上浮在标题旁边，
+/// 所以这里从 window 扫，只按「竖向落在导航栏高度范围内 + 左侧」来限定范围。
 - (void)stripForeignEntriesFromBar:(UINavigationBar *)bar {
     if (!bar) return;
     CGSize barSize = bar.bounds.size;
     CGFloat leftLimit = barSize.width * 0.55;
+    CGFloat bandTop = -30.0;
+    CGFloat bandBottom = barSize.height + 30.0;
 
-    UIView *scope = bar.superview ?: bar;
+    UIView *scope = CodaShelfKeyWindow() ?: (bar.superview ?: bar);
     NSMutableArray<UIView *> *capsules = [NSMutableArray array];
     CodaShelfCollectCapsules(scope, capsules, 0);
 
@@ -466,13 +476,14 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
         CGRect rectInBar = [bar convertRect:capsule.bounds fromView:capsule];
         if (rectInBar.size.width <= 0) continue;
         if (CGRectGetMinX(rectInBar) >= leftLimit) continue;
-        if (!CGRectIntersectsRect(rectInBar, bar.bounds)) continue;
+        CGFloat midY = CGRectGetMidY(rectInBar);
+        if (midY < bandTop || midY > bandBottom) continue;
 
         NSString *text = CodaShelfTextIn(capsule);
         if ([text containsString:@"完成"] || [text containsString:@"取消"] ||
             [text containsString:@"返回"] || [text containsString:@"关闭"]) continue;
         if (text.length > 0 && ![text containsString:@"插件"] && ![text containsString:@"歌词"]) {
-            continue; // 左侧其它正常按钮不动
+            continue; // 左上角其它正常按钮不动
         }
 
         if (text.length > 0 && !self.hasPillRect) {
@@ -484,7 +495,7 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
 
     // 有些插件把文字放在胶囊的兄弟视图里，容器本身是空的，单独再扫一遍文字。
     NSMutableArray<UIView *> *texts = [NSMutableArray array];
-    CodaShelfCollectTextViews(bar, texts, 0);
+    CodaShelfCollectTextViews(scope, texts, 0);
     for (UIView *textView in texts) {
         if (CodaShelfIsOurs(textView)) continue;
         NSString *text = CodaShelfTitleOf(textView);
@@ -492,6 +503,8 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
         if (![text containsString:@"插件"] && ![text containsString:@"歌词"]) continue;
         CGRect rectInBar = [bar convertRect:textView.bounds fromView:textView];
         if (CGRectGetMinX(rectInBar) >= leftLimit) continue;
+        CGFloat midY = CGRectGetMidY(rectInBar);
+        if (midY < bandTop || midY > bandBottom) continue;
         if (!self.hasPillRect) {
             self.lastPillRectInBar = rectInBar;
             self.hasPillRect = YES;
@@ -602,7 +615,7 @@ static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *res
         CGRect pill = self.lastPillRectInBar;
         frame = CGRectMake(barFrame.origin.x + pill.origin.x,
                            barFrame.origin.y + pill.origin.y,
-                           MAX(pill.size.width, 72),
+                           MIN(MAX(pill.size.width, 72), 92),
                            pill.size.height);
     } else {
         frame = CGRectMake(barFrame.origin.x + 16,
