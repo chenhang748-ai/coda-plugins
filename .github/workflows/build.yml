@@ -15,7 +15,20 @@ jobs:
         run: brew install xcodegen
 
       - name: 编译 dylib 与 appex
-        run: make all
+        run: |
+          set -o pipefail
+          if ! make all > build.log 2>&1; then
+            {
+              echo "## 构建失败"
+              echo ""
+              echo '```'
+              tail -n 150 build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            cat build.log
+            exit 1
+          fi
+          tail -n 40 build.log
 
       - name: 校验产物
         run: |
