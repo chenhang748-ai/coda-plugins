@@ -1904,8 +1904,9 @@ static BOOL CodaShelfSetCategoryHook(id self, SEL _cmd, NSString *category, NSSt
         CodaShelfBackgroundedAt = CACurrentMediaTime();
         CodaShelfSetEQBypass(YES);
         // 引擎可能在后台被重启，FX 会重新插 EQ，多补几次
-        for (NSTimeInterval delay in @[@0.3, @1.0, @2.5, @5.0]) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+        for (NSNumber *delay in @[@0.3, @1.0, @2.5, @5.0]) {
+            NSTimeInterval seconds = delay.doubleValue;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{
                 if (CodaShelfAppBackgrounded) CodaShelfSetEQBypass(YES);
             });
