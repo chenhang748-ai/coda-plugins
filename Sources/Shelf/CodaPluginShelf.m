@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.4";
+static NSString *const CodaShelfVersion = @"2.5";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -354,6 +354,7 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 + (instancetype)sharedShelf;
 - (void)start;
 - (NSArray<NSString *> *)installedPlugins;
+- (NSArray *)pluginMetas;
 - (UIViewController *)settingsControllerForPlugin:(NSString *)key;
 @end
 
@@ -390,6 +391,19 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     row.pluginKey = title;
     return row;
 }
+@end
+
+#pragma mark - 插件信息
+
+@interface CodaShelfPluginMeta : NSObject
+@property (nonatomic, copy) NSString *key;
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic, copy) NSString *version;
+@property (nonatomic, copy) NSString *repo;
+@property (nonatomic, copy) NSString *summary;
+@end
+
+@implementation CodaShelfPluginMeta
 @end
 
 #pragma mark - 插件收纳列表
@@ -453,10 +467,17 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     ]];
 
     NSMutableArray *plugins = [NSMutableArray array];
-    for (NSString *key in [CodaShelf sharedShelf].installedPlugins) {
-        [plugins addObject:[CodaShelfRow pluginRow:key]];
+    for (CodaShelfPluginMeta *meta in [CodaShelf sharedShelf].pluginMetas) {
+        CodaShelfRow *row = [CodaShelfRow pluginRow:meta.key];
+        row.title = [NSString stringWithFormat:@"%@  v%@", meta.name, meta.version];
+        row.detail = meta.summary;
+        [plugins addObject:row];
     }
     if (plugins.count > 0) [built addObject:plugins];
+
+    [built addObject:@[
+        [CodaShelfRow linkRow:@"检测插件更新" detail:@"联网对比 GitHub 最新版本，有新版可直接跳转下载页"],
+    ]];
 
     [built addObject:@[[CodaShelfRow linkRow:@"关于插件收纳"
                                       detail:[NSString stringWithFormat:@"版本 %@", CodaShelfVersion]]]];
@@ -512,6 +533,98 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     }
 }
 
+#pragma mark 检测更新
+
+- (NSArray<NSNumber *> *)versionParts:(NSString *)text {
+    NSString *clean = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (clean.length > 0 && ([clean hasPrefix:@"v"] || [clean hasPrefix:@"V"])) {
+        clean = [clean substringFromIndex:1];
+    }
+    NSMutableArray<NSNumber *> *parts = [NSMutableArray array];
+    for (NSString *piece in [clean componentsSeparatedByString:@"."]) {
+        [parts addObject:@(piece.integerValue)];
+    }
+    return parts;
+}
+
+- (BOOL)isVersion:(NSString *)candidate newerThan:(NSString *)baseline {
+    NSArray<NSNumber *> *a = [self versionParts:candidate];
+    NSArray<NSNumber *> *b = [self versionParts:baseline];
+    NSUInteger count = MAX(a.count, b.count);
+    for (NSUInteger index = 0; index < count; index++) {
+        NSInteger left = index < a.count ? a[index].integerValue : 0;
+        NSInteger right = index < b.count ? b[index].integerValue : 0;
+        if (left != right) return left > right;
+    }
+    return NO;
+}
+
+- (void)checkUpdates {
+    NSMutableArray<NSDictionary *> *targets = [NSMutableArray array];
+    for (CodaShelfPluginMeta *meta in [CodaShelf sharedShelf].pluginMetas) {
+        [targets addObject:@{@"name": meta.name, @"version": meta.version, @"repo": meta.repo}];
+    }
+    [targets addObject:@{@"name": @"插件收纳", @"version": CodaShelfVersion, @"repo": @"lanrenwanji/coda-plugins"}];
+
+    NSMutableArray<NSDictionary *> *results = [NSMutableArray array];
+    dispatch_group_t group = dispatch_group_create();
+    for (NSDictionary *target in targets) {
+        NSString *address = [NSString stringWithFormat:@"https://api.github.com/repos/%@/releases/latest", target[@"repo"]];
+        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]];
+        [request setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+        [request setValue:@"CodaPlugins" forHTTPHeaderField:@"User-Agent"];
+        request.timeoutInterval = 15;
+        dispatch_group_enter(group);
+        [[NSURLSession sharedSession] dataTaskWithRequest:request
+                                        completionHandler:^(NSData *data, __unused NSURLResponse *response, __unused NSError *error) {
+            NSString *latest = nil;
+            if (data.length > 0) {
+                id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+                if ([json isKindOfClass:NSDictionary.class]) {
+                    latest = ((NSDictionary *)json)[@"tag_name"];
+                }
+            }
+            @synchronized (results) {
+                [results addObject:@{@"name": target[@"name"], @"repo": target[@"repo"],
+                                     @"current": target[@"version"], @"latest": latest ?: @""}];
+            }
+            dispatch_group_leave(group);
+        }].resume;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    dispatch_group_notify(group, dispatch_get_main_queue(), ^{
+        NSMutableArray<NSDictionary *> *updates = [NSMutableArray array];
+        NSMutableString *lines = [NSMutableString string];
+        for (NSDictionary *result in results) {
+            NSString *latest = result[@"latest"];
+            [lines appendFormat:@"%@  当前 v%@ / 最新 %@\n",
+                result[@"name"], result[@"current"], latest.length > 0 ? latest : @"获取失败"];
+            if (latest.length > 0 && [weakSelf isVersion:latest newerThan:result[@"current"]]) {
+                [updates addObject:result];
+            }
+        }
+        if (updates.count == 0) {
+            [weakSelf presentAlertTitle:@"已是最新" message:lines];
+            return;
+        }
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"发现新版本"
+                                                                        message:lines
+                                                                 preferredStyle:UIAlertControllerStyleAlert];
+        for (NSDictionary *update in updates) {
+            NSString *address = [NSString stringWithFormat:@"https://github.com/%@/releases/latest", update[@"repo"]];
+            NSString *label = [NSString stringWithFormat:@"更新 %@", update[@"name"]];
+            [alert addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                NSURL *url = [NSURL URLWithString:address];
+                if (!url) return;
+                [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+            }]];
+        }
+        [alert addAction:[UIAlertAction actionWithTitle:@"稍后" style:UIAlertActionStyleCancel handler:nil]];
+        [weakSelf presentViewController:alert animated:YES completion:nil];
+    });
+}
+
 - (void)presentAlertTitle:(NSString *)title message:(NSString *)message {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
@@ -540,6 +653,11 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
         if ([row.prefKey isEqualToString:@"AutoplayEnabled"]) {
             [self presentAlertTitle:@"已保存" message:@"上车自动播放的开关在 App 重启后生效。"];
         }
+        return;
+    }
+
+    if ([row.title isEqualToString:@"检测插件更新"]) {
+        [self checkUpdates];
         return;
     }
 
@@ -586,6 +704,29 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     if (CodaShelfClassWithSuffix(@"CodaPluginSettingsViewController")) [plugins addObject:@"CodaTweak"];
     if (CodaShelfClassWithSuffix(@"LRCPluginSettingsVC")) [plugins addObject:@"歌词增强"];
     return plugins;
+}
+
+- (NSArray *)pluginMetas {
+    NSMutableArray *list = [NSMutableArray array];
+    if (CodaShelfClassWithSuffix(@"CodaPluginSettingsViewController")) {
+        CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
+        meta.key = @"CodaTweak";
+        meta.name = @"CodaTweak";
+        meta.version = @"1.29";
+        meta.repo = @"meizijiu-18/CodaTweak";
+        meta.summary = @"网易云 / QQ / 酷狗 / 汽水 / 波点 多平台账号与播放增强";
+        [list addObject:meta];
+    }
+    if (CodaShelfClassWithSuffix(@"LRCPluginSettingsVC")) {
+        CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
+        meta.key = @"歌词增强";
+        meta.name = @"歌词增强";
+        meta.version = @"1.51";
+        meta.repo = @"GJY1026/coda-lyrics";
+        meta.summary = @"锁屏与灵动岛歌词显示、样式自定义";
+        [list addObject:meta];
+    }
+    return list;
 }
 
 - (UIViewController *)settingsControllerForPlugin:(NSString *)key {
