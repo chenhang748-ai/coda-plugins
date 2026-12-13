@@ -2,7 +2,11 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-private let codaOpenURL = URL(string: "coda://now-playing")
+// 注意：这里刻意不设置 widgetURL / Link。
+// 之前用 coda://now-playing 做深链，系统会按 URL scheme 去 LaunchServices 里找
+// 注册了这个 scheme 的应用，机器上存在多个 Coda 副本（不同证书签的）时
+// 会随机跳到别的那个。不设 URL 时，WidgetKit 的默认行为是打开
+// 「包含这个 widget 扩展的宿主 App」，也就是当前装的这个 Coda，不会跳错。
 
 @main
 struct CodaPluginsWidgetBundle: WidgetBundle {
@@ -15,7 +19,6 @@ struct CodaPluginsLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CodaPluginsActivityAttributes.self) { context in
             LockScreenCard(state: context.state)
-                .widgetURL(codaOpenURL)
                 .activityBackgroundTint(Color.white.opacity(0.10))
         } dynamicIsland: { context in
             DynamicIsland {
@@ -40,13 +43,14 @@ struct CodaPluginsLiveActivityWidget: Widget {
                         .font(.body)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if let url = codaOpenURL {
-                        Link(destination: url) {
-                            Text("打开 Coda")
-                                .font(.caption)
-                                .frame(maxWidth: .infinity)
-                        }
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.up.forward.app")
+                            .font(.caption2)
+                        Text("点按打开 Coda")
+                            .font(.caption)
                     }
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
                 }
             } compactLeading: {
                 Image(systemName: "music.note")
@@ -55,7 +59,6 @@ struct CodaPluginsLiveActivityWidget: Widget {
             } minimal: {
                 Image(systemName: "music.note")
             }
-            .widgetURL(codaOpenURL)
         }
     }
 }
