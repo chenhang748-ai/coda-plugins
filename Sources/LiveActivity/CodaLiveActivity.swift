@@ -147,10 +147,14 @@ enum CodaLiveActivityConfig {
         let path = documents.appendingPathComponent("CodaPlugins.plist")
         guard let data = try? Data(contentsOf: path),
               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
-              let dict = plist as? [String: Any],
-              let value = dict["LiveActivityEnabled"] else {
+              let dict = plist as? [String: Any] else {
             return true
         }
+        if let off = dict["LiveActivityDisabled"] {
+            if let number = off as? NSNumber, number.boolValue { return false }
+            if let string = off as? String, (string as NSString).boolValue { return false }
+        }
+        guard let value = dict["LiveActivityEnabled"] else { return true }
         if let number = value as? NSNumber { return number.boolValue }
         if let string = value as? String { return (string as NSString).boolValue }
         return true

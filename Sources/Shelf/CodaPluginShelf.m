@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.27";
+static NSString *const CodaShelfVersion = @"2.28";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -698,6 +698,22 @@ static UISwitch *CodaShelfFXSwitch(BOOL on, id target, SEL action) {
 
 #pragma mark - 插件信息
 
+/// 每个插件在收纳列表里的开关，落到配置里就是 <Key> 是否被禁用。
+static NSString *CodaShelfPluginDisabledKey(NSString *pluginKey) {
+    if (pluginKey.length == 0) return nil;
+    if ([pluginKey containsString:@"车机"]) return @"CarPlayDisabled";
+    if ([pluginKey containsString:@"灵动岛"]) return @"LiveActivityDisabled";
+    if ([pluginKey containsString:@"音效"]) return @"AudioFXDisabled";
+    if ([pluginKey containsString:@"歌词"]) return @"LyricsDisabled";
+    if ([pluginKey containsString:@"Tweak"]) return @"TweakDisabled";
+    return nil;
+}
+
+static BOOL CodaShelfPluginDisabled(NSString *pluginKey) {
+    NSString *key = CodaShelfPluginDisabledKey(pluginKey);
+    return key ? CodaShelfBool(key, NO) : NO;
+}
+
 @interface CodaShelfPluginMeta : NSObject
 @property (nonatomic, copy) NSString *key;
 @property (nonatomic, copy) NSString *name;
@@ -1044,9 +1060,40 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
         cell.accessoryView = nil;
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     } else if (row.pluginKey.length > 0) {
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        NSString *disabledKey = CodaShelfPluginDisabledKey(row.pluginKey);
+        if (disabledKey.length > 0) {
+            UISwitch *toggle = [[UISwitch alloc] init];
+            toggle.on = !CodaShelfBool(disabledKey, NO);
+            toggle.onTintColor = UIColor.systemRedColor;
+            objc_setAssociatedObject(toggle, &CodaShelfKeyAssociation, row.pluginKey, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [toggle addTarget:self action:@selector(pluginToggleChanged:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = toggle;
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            cell.accessoryType = UITableViewCellAccessoryNone;
+            BOOL disabled = !toggle.isOn;
+            cell.textLabel.textColor = disabled ? UIColor.secondaryLabelColor : UIColor.labelColor;
+            cell.detailTextLabel.text = disabled
+                ? [row.detail stringByAppendingString:@"  （已关闭）"]
+                : row.detail;
+        } else {
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        }
     }
     return cell;
+}
+
+- (void)pluginToggleChanged:(UISwitch *)sender {
+    NSString *pluginKey = objc_getAssociatedObject(sender, &CodaShelfKeyAssociation);
+    NSString *disabledKey = CodaShelfPluginDisabledKey(pluginKey);
+    if (disabledKey.length == 0) return;
+    CodaShelfSetBool(disabledKey, !sender.isOn);
+    [[CodaShelf sharedShelf] applyVisualPreferences];
+    [self.tableView reloadData];
+    if (!sender.isOn) {
+        NSString *name = pluginKey;
+        [self presentAlertTitle:[NSString stringWithFormat:@"%@ 已关闭", name]
+                         message:@"关闭后该插件立即停止工作：入口会提示已关闭，悬浮按钮与实时活动也会收起。重新打开即可恢复。"];
+    }
 }
 
 - (void)toggleChanged:(UISwitch *)sender {
@@ -1294,6 +1341,11 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
     }
 
     if (row.pluginKey.length > 0) {
+        if (CodaShelfPluginDisabled(row.pluginKey)) {
+            [self presentAlertTitle:[NSString stringWithFormat:@"%@ 已关闭", row.pluginKey]
+                             message:@"先在插件收纳列表里把它的开关打开，再进设置页。"];
+            return;
+        }
         UIViewController *controller = [[CodaShelf sharedShelf] settingsControllerForPlugin:row.pluginKey];
         if (controller) {
             controller.title = row.title;
@@ -1593,15 +1645,28 @@ static void CodaShelfHideView(UIView *view) {
         self.fxButtonHidden = CodaShelfBool(@"CodaFXButtonHidden", NO);
         self.preferencesLoaded = YES;
     }
-    if (!self.fxButtonHidden) return;
+    if (self.fxButtonHidden || CodaShelfPluginDisabled(@"音效增强")) {
 
+    UIWindow *window = CodaShelfKeyWindow();
+    if (!window) return;
+    NSMutableArray<UIView *> *views = [NSMutableArray array];
+    CodaShelfCollectAllViews(window, views, 0);
+    BOOL hide = YES;
+    for (UIView *view in views) {
+        if (![NSStringFromClass(view.class) containsString:@"CodaFXFloatingButton"]) continue;
+        if (view.hidden != hide) view.hidden = hide;
+    }
+    return;
+    }
+
+    // 开关重新打开后把悬浮球放出来。
     UIWindow *window = CodaShelfKeyWindow();
     if (!window) return;
     NSMutableArray<UIView *> *views = [NSMutableArray array];
     CodaShelfCollectAllViews(window, views, 0);
     for (UIView *view in views) {
         if (![NSStringFromClass(view.class) containsString:@"CodaFXFloatingButton"]) continue;
-        if (!view.hidden) view.hidden = YES;
+        if (view.hidden) view.hidden = NO;
     }
 }
 

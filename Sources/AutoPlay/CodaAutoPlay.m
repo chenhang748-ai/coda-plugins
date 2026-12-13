@@ -42,20 +42,20 @@ static double CodaDoubleValue(id value, double fallback) {
 /// 读取 Documents/CodaPlugins.plist。Coda 打开了 UIFileSharingEnabled，
 /// 可以直接在「文件」App 的「我的 iPhone › Coda」里放这个文件。
 static NSDictionary *CodaPluginConfig(void) {
-    static NSDictionary *config;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        NSDictionary *loaded = nil;
-        @try {
-            NSString *documents = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-            NSString *path = [documents stringByAppendingPathComponent:@"CodaPlugins.plist"];
-            loaded = [NSDictionary dictionaryWithContentsOfFile:path];
-        } @catch (__unused NSException *exception) {
-            loaded = nil;
-        }
-        config = [loaded isKindOfClass:NSDictionary.class] ? loaded : @{};
-    });
-    return config;
+    // 每次都重新读：收纳页的插件开关要在运行期立刻生效，不能缓存。
+    NSDictionary *loaded = nil;
+    @try {
+        NSString *documents = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+        NSString *path = [documents stringByAppendingPathComponent:@"CodaPlugins.plist"];
+        loaded = [NSDictionary dictionaryWithContentsOfFile:path];
+    } @catch (__unused NSException *exception) {
+        loaded = nil;
+    }
+    return [loaded isKindOfClass:NSDictionary.class] ? loaded : @{};
+}
+
+static BOOL CodaCarPlayDisabled(void) {
+    return CodaBoolValue(CodaPluginConfig()[@"CarPlayDisabled"], NO);
 }
 
 static BOOL CodaAutoplayEnabled(void) {
@@ -151,6 +151,7 @@ static void CodaSuspendApp(void) {
 }
 
 static void CodaAttemptAutoplay(NSString *reason, NSTimeInterval delay) {
+    if (CodaCarPlayDisabled()) return;
     if (!CodaAutoplayEnabled()) return;
     if (!CodaHasCarAudioRoute()) return;
     if (CodaIsPlaying()) return;
