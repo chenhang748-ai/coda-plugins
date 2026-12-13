@@ -25,7 +25,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.7";
+static NSString *const CodaShelfVersion = @"2.8";
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -470,6 +470,69 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 
 @end
 
+#pragma mark - 快捷指令页面
+
+@interface CodaShelfShortcutsVC : UITableViewController
+@end
+
+@implementation CodaShelfShortcutsVC
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"快捷指令";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.tableView.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, CGFLOAT_MIN)];
+    self.tableView.sectionHeaderHeight = CGFLOAT_MIN;
+
+    UIBarButtonItem *back = [[UIBarButtonItem alloc] initWithTitle:@"返回"
+                                                            style:UIBarButtonItemStylePlain
+                                                           target:self
+                                                           action:@selector(goBack)];
+    self.navigationItem.leftBarButtonItem = back;
+}
+
+- (void)goBack {
+    UINavigationController *nav = self.navigationController;
+    if (nav && nav.viewControllers.count > 1) {
+        [nav popViewControllerAnimated:YES];
+    } else {
+        [self dismissViewControllerAnimated:YES completion:nil];
+    }
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 2; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return section == 0 ? 3 : 1;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    if (section == 0) return @"可用动作";
+    return nil;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    static NSString *reuse = @"CodaShelfShortcutCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuse];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    cell.accessoryType = UITableViewCellAccessoryNone;
+    cell.accessoryView = nil;
+    cell.detailTextLabel.numberOfLines = 0;
+    cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+
+    NSArray<NSString *> *actions = @[@"Coda 播放", @"Coda 暂停", @"Coda 播放/暂停"];
+    if (indexPath.section == 0) {
+        cell.textLabel.text = actions[indexPath.row];
+        cell.detailTextLabel.text = @"在快捷指令 App 里搜索这个名字即可添加";
+    } else {
+        cell.textLabel.text = @"怎么用";
+        cell.detailTextLabel.text = @"配合蓝牙或 CarPlay 自动化：上车自动执行「Coda 播放」，App 没开也能唤起。";
+    }
+    return cell;
+}
+
+@end
+
 #pragma mark - 插件信息
 
 @interface CodaShelfPluginMeta : NSObject
@@ -535,6 +598,88 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
 @implementation CodaShelfPluginMeta
 @end
 
+#pragma mark - 检测更新结果页
+
+@interface CodaShelfUpdateItem : NSObject
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic, copy) NSString *current;
+@property (nonatomic, copy) NSString *latest;
+@property (nonatomic, copy) NSString *repo;
+@property (nonatomic, assign) BOOL newer;
+@end
+
+@implementation CodaShelfUpdateItem
+@end
+
+@interface CodaShelfUpdateVC : UITableViewController
+@property (nonatomic, strong) NSArray<CodaShelfUpdateItem *> *items;
+@end
+
+@implementation CodaShelfUpdateVC
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"检测更新";
+    self.tableView.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, CGFLOAT_MIN)];
+
+    UIBarButtonItem *close = [[UIBarButtonItem alloc] initWithTitle:@"完成"
+                                                             style:UIBarButtonItemStyleDone
+                                                            target:self
+                                                            action:@selector(closePage)];
+    self.navigationItem.rightBarButtonItem = close;
+}
+
+- (void)closePage {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return self.items.count;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    return @"点按标有「可更新」的一项，会跳到该插件的发布页。";
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    static NSString *reuse = @"CodaShelfUpdateCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuse];
+
+    CodaShelfUpdateItem *item = self.items[indexPath.row];
+    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+    cell.textLabel.text = item.name;
+    cell.detailTextLabel.numberOfLines = 2;
+
+    if (item.latest.length == 0) {
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"当前 v%@ · 联网获取失败", item.current];
+        cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+        cell.accessoryType = UITableViewCellAccessoryNone;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    } else {
+        NSString *state = item.newer ? @"可更新" : @"已最新";
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"当前 v%@ · 最新 v%@ · %@",
+                                     item.current, item.latest, state];
+        cell.detailTextLabel.textColor = item.newer ? UIColor.systemRedColor : UIColor.secondaryLabelColor;
+        cell.accessoryType = item.newer ? UITableViewCellAccessoryDisclosureIndicator
+                                        : UITableViewCellAccessoryNone;
+        cell.selectionStyle = item.newer ? UITableViewCellSelectionStyleDefault
+                                         : UITableViewCellSelectionStyleNone;
+    }
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    CodaShelfUpdateItem *item = self.items[indexPath.row];
+    if (!item.newer || item.repo.length == 0) return;
+    NSString *address = [NSString stringWithFormat:@"https://github.com/%@/releases/latest", item.repo];
+    NSURL *url = [NSURL URLWithString:address];
+    if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+}
+
+@end
+
 #pragma mark - 插件收纳列表
 
 @interface CodaShelfListVC : UITableViewController
@@ -596,15 +741,48 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
     if (plugins.count > 0) [built addObject:plugins];
 
     [built addObject:@[
-        [CodaShelfRow linkRow:@"检测插件更新" detail:@"按各插件自己的仓库地址对比最新版本，有新版可直接跳转下载页"],
+        [CodaShelfRow linkRow:@"检测插件更新" detail:@"联网对比各插件仓库的最新版本，有新版可直接跳转下载页"],
     ]];
 
-    CodaShelfRow *about = [CodaShelfRow linkRow:[NSString stringWithFormat:@"插件收纳  v%@", CodaShelfVersion]
-                                         detail:@"github.com/lanrenwanji/coda-plugins"];
-    about.repoKey = @"lanrenwanji/coda-plugins";
-    [built addObject:@[about]];
-
     self.sections = built;
+    [self installFooterView];
+}
+
+- (void)installFooterView {
+    UIView *footer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 64)];
+    footer.backgroundColor = UIColor.clearColor;
+
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
+    label.textAlignment = NSTextAlignmentCenter;
+    label.numberOfLines = 2;
+    label.userInteractionEnabled = YES;
+    label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+    label.textColor = UIColor.secondaryLabelColor;
+
+    NSString *versionLine = [NSString stringWithFormat:@"插件收纳  v%@", CodaShelfVersion];
+    NSString *repoLine = @"github.com/lanrenwanji/coda-plugins";
+    NSMutableParagraphStyle *centered = [[NSMutableParagraphStyle alloc] init];
+    centered.alignment = NSTextAlignmentCenter;
+    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:
+        [NSString stringWithFormat:@"%@\n%@", versionLine, repoLine]];
+    [text addAttribute:NSParagraphStyleAttributeName value:centered
+                 range:NSMakeRange(0, text.length)];
+    [text addAttribute:NSForegroundColorAttributeName value:UIColor.secondaryLabelColor
+                 range:NSMakeRange(0, text.length)];
+    [text addAttribute:NSForegroundColorAttributeName value:UIColor.systemBlueColor
+                 range:[text.string rangeOfString:repoLine]];
+    label.attributedText = text;
+    label.frame = CGRectMake(0, 8, footer.bounds.size.width, 48);
+    label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+
+    [label addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(openRepoPage)]];
+    [footer addSubview:label];
+    self.tableView.tableFooterView = footer;
+}
+
+- (void)openRepoPage {
+    NSURL *url = [NSURL URLWithString:@"https://github.com/lanrenwanji/coda-plugins"];
+    if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return self.sections.count; }
@@ -724,34 +902,26 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
 
     __weak typeof(self) weakSelf = self;
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-        NSMutableArray<NSDictionary *> *updates = [NSMutableArray array];
-        NSMutableString *lines = [NSMutableString string];
+        NSMutableArray<CodaShelfUpdateItem *> *items = [NSMutableArray array];
         for (NSDictionary *result in results) {
+            CodaShelfUpdateItem *item = [CodaShelfUpdateItem new];
+            item.name = result[@"name"];
+            item.current = result[@"current"];
+            item.repo = result[@"repo"];
             NSString *latest = result[@"latest"];
-            [lines appendFormat:@"%@  当前 v%@ / 最新 %@\n",
-                result[@"name"], result[@"current"], latest.length > 0 ? latest : @"获取失败"];
-            if (latest.length > 0 && [weakSelf isVersion:latest newerThan:result[@"current"]]) {
-                [updates addObject:result];
+            latest = [latest stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (latest.length > 0 && ([latest hasPrefix:@"v"] || [latest hasPrefix:@"V"])) {
+                latest = [latest substringFromIndex:1];
             }
+            item.latest = latest;
+            item.newer = latest.length > 0 && [weakSelf isVersion:latest newerThan:item.current];
+            [items addObject:item];
         }
-        if (updates.count == 0) {
-            [weakSelf presentAlertTitle:@"已是最新" message:lines];
-            return;
-        }
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"发现新版本"
-                                                                        message:lines
-                                                                 preferredStyle:UIAlertControllerStyleAlert];
-        for (NSDictionary *update in updates) {
-            NSString *address = [NSString stringWithFormat:@"https://github.com/%@/releases/latest", update[@"repo"]];
-            NSString *label = [NSString stringWithFormat:@"更新 %@", update[@"name"]];
-            [alert addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-                NSURL *url = [NSURL URLWithString:address];
-                if (!url) return;
-                [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
-            }]];
-        }
-        [alert addAction:[UIAlertAction actionWithTitle:@"稍后" style:UIAlertActionStyleCancel handler:nil]];
-        [weakSelf presentViewController:alert animated:YES completion:nil];
+
+        CodaShelfUpdateVC *page = [CodaShelfUpdateVC new];
+        page.items = items;
+        UINavigationController *wrapper = [[UINavigationController alloc] initWithRootViewController:page];
+        [weakSelf presentViewController:wrapper animated:YES completion:nil];
     });
 }
 
@@ -883,6 +1053,14 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
     live.summary = @"锁屏与灵动岛显示当前播放，点击回到 Coda";
     [list addObject:live];
 
+    CodaShelfPluginMeta *shortcuts = [CodaShelfPluginMeta new];
+    shortcuts.key = @"快捷指令";
+    shortcuts.name = @"快捷指令";
+    shortcuts.version = CodaShelfVersion;
+    shortcuts.repo = @"lanrenwanji/coda-plugins";
+    shortcuts.summary = @"播放 / 暂停 / 播放暂停 三个动作，可在快捷指令 App 搜索 Coda 添加";
+    [list addObject:shortcuts];
+
     if (CodaShelfClassWithSuffix(@"CodaPluginSettingsViewController")) {
         CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
         meta.key = @"CodaTweak";
@@ -905,6 +1083,9 @@ static NSString *CodaShelfRepoFromBinary(NSString *fileName) {
 }
 
 - (UIViewController *)settingsControllerForPlugin:(NSString *)key {
+    if ([key containsString:@"快捷指令"]) {
+        return [CodaShelfShortcutsVC new];
+    }
     if ([key containsString:@"上车自动播放"]) {
         CodaShelfBuiltinVC *controller = [CodaShelfBuiltinVC new];
         controller.pluginName = @"上车自动播放";
