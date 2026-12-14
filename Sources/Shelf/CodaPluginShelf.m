@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.43";
+static NSString *const CodaShelfVersion = @"2.44";
 static BOOL CodaShelfVersionIsUnknown(NSString *version);
 static char CodaShelfKeyAssociation;
 
@@ -1468,9 +1468,9 @@ static NSString *CodaShelfLyricsVersion(void) {
     return CodaShelfVVersion(data);
 }
 
-/// 读不到就写「未知」，不拿常量冒充实际版本。
+/// 读不到版本的插件统一按 v1.0 显示。
 static NSString *CodaShelfVersionOrUnknown(NSString *version) {
-    return version.length ? version : @"未知";
+    return version.length ? version : @"1.0";
 }
 
 static BOOL CodaShelfVersionIsUnknown(NSString *version) {
