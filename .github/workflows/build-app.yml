@@ -108,6 +108,7 @@ jobs:
         if: failure()
         run: |
           {
+            echo "=== run $GITHUB_RUN_ID commit $GITHUB_SHA $(date -u +%H:%M:%S) ==="
             echo "=== plugin-build.log ==="
             tail -n 120 plugin-build.log 2>/dev/null || true
             echo "=== app.log ==="
