@@ -18,6 +18,9 @@
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <MediaPlayer/MediaPlayer.h>
+
+// 插件自己的版本标识，收纳页按 "CodaVer|AutoPlay|" 前缀从这里读，改了功能才动它。
+static NSString *const CodaAutoPlayVersionMark = @"CodaVer|AutoPlay|1.0";
 #import <QuartzCore/QuartzCore.h>
 #import <dlfcn.h>
 
@@ -229,6 +232,6 @@ static void CodaAutoPlayInitialize(void) {
             }
         }];
 
-        NSLog(@"[CodaPlugins/AutoPlay] 已加载");
+        NSLog(@"[CodaPlugins/AutoPlay] 已加载 (%@)", CodaAutoPlayVersionMark);
     }
 }
