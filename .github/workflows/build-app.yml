@@ -18,7 +18,7 @@ env:
   PINNED_XCODE: /Applications/Xcode_26.3.app/Contents/Developer
   CODA_TAG: v0.1.7
   CODA_VERSION: "0.1.7"
-  CODA_BUILD: "102"
+  CODA_BUILD: "103"
 
 jobs:
   ios:
