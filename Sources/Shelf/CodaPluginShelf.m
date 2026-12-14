@@ -28,7 +28,7 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.44";
+static NSString *const CodaShelfVersion = @"2.45";
 static BOOL CodaShelfVersionIsUnknown(NSString *version);
 static char CodaShelfKeyAssociation;
 
@@ -1482,7 +1482,7 @@ static BOOL CodaShelfVersionIsUnknown(NSString *version) {
     CodaShelfPluginMeta *car = [CodaShelfPluginMeta new];
     car.key = @"车机播放";
     car.name = @"车机播放";
-    car.version = CodaShelfVersion;
+    car.version = CodaShelfVersionOrUnknown(CodaShelfVersionAfterToken(CodaShelfBinaryData(@"CodaAutoPlay.dylib"), @"CodaVer|AutoPlay|"));
     car.repo = @"lanrenwanji/coda-plugins";
     car.summary = @"上车自动续播 + 播放/暂停/播放暂停三个快捷指令动作（源自 xxbcf/Coda）";
     [list addObject:car];
@@ -1490,7 +1490,7 @@ static BOOL CodaShelfVersionIsUnknown(NSString *version) {
     CodaShelfPluginMeta *live = [CodaShelfPluginMeta new];
     live.key = @"灵动岛实时活动";
     live.name = @"灵动岛实时活动";
-    live.version = CodaShelfVersion;
+    live.version = CodaShelfVersionOrUnknown(CodaShelfVersionAfterToken(CodaShelfBinaryData(@"CodaLiveActivity.dylib"), @"CodaVer|LiveActivity|"));
     live.repo = @"lanrenwanji/coda-plugins";
     live.summary = @"锁屏与灵动岛显示当前播放，点击回到 Coda（源自 xxbcf/Coda）";
     [list addObject:live];
