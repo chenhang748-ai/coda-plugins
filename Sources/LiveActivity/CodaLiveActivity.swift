@@ -1,3 +1,8 @@
+import ActivityKit
+import Foundation
+import MediaPlayer
+import UIKit
+
 // 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
 let codaLiveVersionMark = "CodaVer|LiveActivity|1.1"
 
