@@ -88,6 +88,19 @@ jobs:
           git commit -m "ci: 构建日志 [skip ci]" || true
           git push || true
 
+      - name: 归档插件收纳 dylib 到 dist
+        run: |
+          VER=$(sed -n 's/.*CodaShelfVersion = @"\([^"]*\)".*/\1/p' Sources/Shelf/CodaPluginShelf.m | head -1)
+          echo "shelf version = $VER"
+          mkdir -p dist
+          cp build/CodaPluginShelf.dylib "dist/CodaPluginShelf-v$VER.dylib"
+          ls -l dist
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add dist
+          git commit -m "ci: 归档插件收纳 v$VER [skip ci]" || true
+          git push origin HEAD:main || echo "推送 dist 失败，产物仍可从 artifact 取"
+
       - uses: actions/upload-artifact@v4
         with:
           name: coda-plugins
