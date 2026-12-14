@@ -20,6 +20,7 @@ OUT="${2:-${ROOT}/dist/Coda-Plugins-$(date +%Y%m%d-%H%M).ipa}"
 
 DYLIB1="${ROOT}/build/CodaAutoPlay.dylib"
 DYLIB2="${ROOT}/build/CodaLiveActivity.dylib"
+DYLIB3="${ROOT}/build/CodaAutoNext.dylib"
 APPEX="${ROOT}/build/CodaPluginsLiveActivity.appex"
 # 可选：第三方动态封面（只锁屏 / 灵动岛，需 iOS 26 编译）
 DYNAMIC_COVER="${ROOT}/build/CodaDynamicCover.dylib"
@@ -50,6 +51,7 @@ echo "==> 拷贝 dylib"
 mkdir -p "${APP}/Frameworks"
 cp "${DYLIB1}" "${APP}/Frameworks/"
 cp "${DYLIB2}" "${APP}/Frameworks/"
+if [[ -f "${DYLIB3}" ]]; then cp "${DYLIB3}" "${APP}/Frameworks/"; fi
 if [[ -f "${DYNAMIC_COVER}" ]]; then
   cp "${DYNAMIC_COVER}" "${APP}/Frameworks/"
 fi
@@ -57,6 +59,7 @@ fi
 echo "==> 写入 LC_LOAD_DYLIB"
 python3 "${ROOT}/Scripts/add_load_command.py" "${BIN}" "@executable_path/Frameworks/CodaAutoPlay.dylib"
 python3 "${ROOT}/Scripts/add_load_command.py" "${BIN}" "@executable_path/Frameworks/CodaLiveActivity.dylib"
+if [[ -f "${DYLIB3}" ]]; then python3 "${ROOT}/Scripts/add_load_command.py" "${BIN}" "@executable_path/Frameworks/CodaAutoNext.dylib"; fi
 if [[ -f "${DYNAMIC_COVER}" ]]; then
   python3 "${ROOT}/Scripts/add_load_command.py" "${BIN}" "@executable_path/Frameworks/CodaDynamicCover.dylib"
 fi
@@ -89,6 +92,7 @@ sign() {
 echo "==> 签名（嵌套 → 外层）"
 sign "${APP}/Frameworks/CodaAutoPlay.dylib"
 sign "${APP}/Frameworks/CodaLiveActivity.dylib"
+if [[ -f "${APP}/Frameworks/CodaAutoNext.dylib" ]]; then sign "${APP}/Frameworks/CodaAutoNext.dylib"; fi
 if [[ -f "${APP}/Frameworks/CodaDynamicCover.dylib" ]]; then
   sign "${APP}/Frameworks/CodaDynamicCover.dylib"
 fi

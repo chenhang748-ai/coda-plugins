@@ -13,7 +13,7 @@ all: dylibs widget intents metadata
 $(BUILD):
 	mkdir -p $(BUILD)
 
-dylibs: $(BUILD)/CodaAutoPlay.dylib $(BUILD)/CodaLiveActivity.dylib $(BUILD)/CodaPluginShelf.dylib
+dylibs: $(BUILD)/CodaAutoPlay.dylib $(BUILD)/CodaLiveActivity.dylib $(BUILD)/CodaPluginShelf.dylib $(BUILD)/CodaAutoNext.dylib
 
 $(BUILD)/CodaPluginShelf.dylib: Sources/Shelf/CodaPluginShelf.m | $(BUILD)
 	clang $(CFLAGS) -dynamiclib \
@@ -26,6 +26,12 @@ $(BUILD)/CodaAutoPlay.dylib: Sources/AutoPlay/CodaAutoPlay.m | $(BUILD)
 	clang $(CFLAGS) -dynamiclib \
 		-framework Foundation -framework UIKit -framework AVFoundation -framework MediaPlayer -framework QuartzCore \
 		-install_name @rpath/CodaAutoPlay.dylib \
+		-o $@ $<
+
+$(BUILD)/CodaAutoNext.dylib: Sources/AutoNext/CodaAutoNext.m | $(BUILD)
+	clang $(CFLAGS) -dynamiclib \
+		-framework Foundation -framework UIKit -framework MediaPlayer \
+		-install_name @rpath/CodaAutoNext.dylib \
 		-o $@ $<
 
 $(BUILD)/Bootstrap.o: Sources/LiveActivity/Bootstrap.c | $(BUILD)

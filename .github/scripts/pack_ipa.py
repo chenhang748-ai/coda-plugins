@@ -7,7 +7,7 @@ import os, shutil, subprocess, sys, zipfile
 
 APP, PLUGINS, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LOAD = ["CodaPluginShelf.dylib", "CodaAutoPlay.dylib", "CodaLiveActivity.dylib", "CodaTweak.dylib"]
+LOAD = ["CodaPluginShelf.dylib", "CodaAutoPlay.dylib", "CodaAutoNext.dylib", "CodaLiveActivity.dylib", "CodaTweak.dylib"]
 
 
 def run(*args):
@@ -78,7 +78,7 @@ if os.path.isdir(stage):
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
 
-ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v48.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v49.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(OUT):
         for fn in files:
