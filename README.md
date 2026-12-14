@@ -14,6 +14,7 @@
 | **歌词增强** | v1.51 | `CodaLyricsEnhance.dylib` | 锁屏与播放页歌词、歌词入口 | [GJY1026/coda-lyrics](https://github.com/GJY1026/coda-lyrics) |
 | **CodaTweak** | v1.29 | `CodaTweak.dylib` | 播放页与设置页的一批界面增强 | [meizijiu-18/CodaTweak](https://github.com/meizijiu-18/CodaTweak) |
 | **音效增强** | v1.0.0 | `CodaAudioFX.dylib` | 十段均衡、七组预设、低音增强与悬浮 FX 面板 | [kang12138250-byte/CodaAudioFX](https://github.com/kang12138250-byte/CodaAudioFX) |
+| **动态封面** | 未发版 | `CodaDynamicCover.dylib` | 锁屏 / 灵动岛的 3:4 动态封面：按歌名歌手匹配网易云 songID，下载视频裁成 3:4 注入 `MPNowPlayingInfoProperty3x4AnimatedArtwork` | [kang12138250-byte/coda-dynamic-cover](https://github.com/kang12138250-byte/coda-dynamic-cover) |
 
 ---
 
@@ -62,8 +63,9 @@
 | 歌词增强 | v1.51 | [GJY1026/coda-lyrics](https://github.com/GJY1026/coda-lyrics) | 锁屏歌词、播放页歌词、可开关的「歌词显示」入口 |
 | CodaTweak | v1.29 | [meizijiu-18/CodaTweak](https://github.com/meizijiu-18/CodaTweak) | 播放页 / 设置页界面增强，自带「x插件」设置页 |
 | 音效增强 | v1.0.0 | [kang12138250-byte/CodaAudioFX](https://github.com/kang12138250-byte/CodaAudioFX) | 十段均衡 / 七组预设 / 低音增强 / 悬浮 FX 面板，fishhook 拦 AudioUnit 做实时 DSP |
+| 动态封面 | 未发版 | [kang12138250-byte/coda-dynamic-cover](https://github.com/kang12138250-byte/coda-dynamic-cover) | iOS 26 锁屏动态封面；用 Coda 里已登录的网易云 `MUSIC_U` 匹配 songID，视频裁 3:4 后缓存再注入系统动画封面 |
 
-这两个插件在本仓库只做**收录与入口整合**：二进制直接取各自仓库的最新 release，源码与著作权属于原作者，问题请到对应仓库反馈。收纳页的「检测更新」也各自指向它们的发布页。
+这些插件在本仓库只做**收录与入口整合**：二进制直接取各自仓库的最新 release，源码与著作权属于原作者，问题请到对应仓库反馈。收纳页的「检测更新」也各自指向它们的发布页。
 
 ## 四、安装
 
@@ -91,6 +93,7 @@ make all      # build/*.dylib、build/CodaPluginsLiveActivity.appex、build/Meta
 2. 实时活动依赖 appex 签名：appex 与主 App 的 team 不一致时卡片不显示，重签工具要保留 `PlugIns/`。
 3. 官方包本身不含 App Intents 索引，快捷指令 App 的 Apps 列表里可能搜不到 Coda（注入 dylib 不产生索引），三个动作的实际可用性视系统版本而定。
 4. 与源码版 `Coda-AutoPlay-v1.5` 同装会重复：那份自带实时活动与意图，二选一。
+5. 动态封面只作用于锁屏 / 灵动岛，需要 iOS 26 + 已登录网易云；详见证 `docs/dynamic-cover.md`。
 
 ## 七、鸣谢
 
@@ -98,6 +101,7 @@ make all      # build/*.dylib、build/CodaPluginsLiveActivity.appex、build/Meta
 - [xxbcf/Coda](https://github.com/xxbcf/Coda)（`official-live` 分支）— 车机自动播放、App Intents 三个动作、实时活动 Widget 的实现思路来源，也是逆向对比的基准。
 - [GJY1026/coda-lyrics](https://github.com/GJY1026/coda-lyrics) — 歌词增强插件的作者与仓库。
 - [meizijiu-18/CodaTweak](https://github.com/meizijiu-18/CodaTweak) — CodaTweak 插件的作者与仓库。
+- [kang12138250-byte/coda-dynamic-cover](https://github.com/kang12138250-byte/coda-dynamic-cover) — 动态封面插件的作者与仓库。
 - 注入与打包工具链：`optool` 思路的 `add_load_command.py`、`xcodegen`、GitHub Actions（macos-15 runner）。
 
 ## 八、许可
