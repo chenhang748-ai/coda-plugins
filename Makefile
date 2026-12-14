@@ -36,7 +36,7 @@ $(BUILD)/CodaAutoNext.dylib: Sources/AutoNext/CodaAutoNext.m | $(BUILD)
 
 $(BUILD)/CodaArtRound.dylib: Sources/ArtRound/CodaArtRound.m | $(BUILD)
 	clang $(CFLAGS) -dynamiclib \
-		-framework Foundation -framework UIKit -framework MediaPlayer \
+		-framework Foundation -framework UIKit -framework MediaPlayer -framework CoreGraphics \
 		-install_name @rpath/CodaArtRound.dylib \
 		-o $@ $<
 
