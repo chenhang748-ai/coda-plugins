@@ -28,9 +28,9 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.46";
+static NSString *const CodaShelfVersion = @"2.47";
 /// 自身版本也写进二进制，运行时优先读它，改版本时只改上面那一行即可。
-static NSString *const CodaShelfVersionMark = @"CodaVer|Shelf|2.46";
+static NSString *const CodaShelfVersionMark = @"CodaVer|Shelf|2.47";
 static BOOL CodaShelfVersionIsUnknown(NSString *version);
 static NSString *CodaShelfSelfVersion(void);
 static char CodaShelfKeyAssociation;
@@ -57,6 +57,26 @@ static BOOL CodaShelfBool(NSString *key, BOOL fallback) {
 }
 
 static void CodaShelfSetBool(NSString *key, BOOL value) {
+    NSString *path = CodaShelfConfigPath();
+    if (path.length == 0) return;
+    NSMutableDictionary *config = CodaShelfConfig();
+    config[key] = @(value);
+    [config writeToFile:path atomically:YES];
+}
+
+/// 数值型配置（秒数、次数）。文件里可能是 NSNumber，也可能是手填的字符串。
+static double CodaShelfDouble(NSString *key, double fallback) {
+    id value = CodaShelfConfig()[key];
+    if ([value isKindOfClass:NSNumber.class]) return [value doubleValue];
+    if ([value isKindOfClass:NSString.class]) {
+        NSScanner *scanner = [NSScanner scannerWithString:(NSString *)value];
+        double parsed = 0;
+        if ([scanner scanDouble:&parsed] && parsed > 0) return parsed;
+    }
+    return fallback;
+}
+
+static void CodaShelfSetDouble(NSString *key, double value) {
     NSString *path = CodaShelfConfigPath();
     if (path.length == 0) return;
     NSMutableDictionary *config = CodaShelfConfig();
@@ -381,6 +401,9 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
 @property (nonatomic, copy) NSString *prefKey;
 @property (nonatomic, copy) NSString *pluginKey;
 @property (nonatomic, copy) NSString *repoKey;
+/// 开关直接写这个键（语义是「启用」，用插件自己读的那个键），
+/// 不像 pluginKey 那样绕一层 xxxDisabled。
+@property (nonatomic, copy) NSString *enableKey;
 + (instancetype)switchRow:(NSString *)title detail:(NSString *)detail key:(NSString *)key;
 + (instancetype)linkRow:(NSString *)title detail:(NSString *)detail;
 + (instancetype)pluginRow:(NSString *)title;
@@ -481,6 +504,182 @@ static void CodaShelfScrubNavigationItem(UINavigationItem *item) {
     if ([key isKindOfClass:NSString.class] && [key length] > 0) {
         CodaShelfSetBool(key, sender.isOn);
     }
+}
+
+@end
+
+#pragma mark - 自动切歌页面（CodaAutoNext）
+
+@interface CodaShelfAutoNextVC : UITableViewController
+@end
+
+@implementation CodaShelfAutoNextVC
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"自动切歌";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.tableView.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, CGFLOAT_MIN)];
+    self.tableView.sectionHeaderHeight = CGFLOAT_MIN;
+
+    UIBarButtonItem *back = [[UIBarButtonItem alloc] initWithTitle:@"返回"
+                                                            style:UIBarButtonItemStylePlain
+                                                           target:self
+                                                           action:@selector(goBack)];
+    self.navigationItem.leftBarButtonItem = back;
+}
+
+- (void)goBack {
+    UINavigationController *nav = self.navigationController;
+    if (nav && nav.viewControllers.count > 1) {
+        [nav popViewControllerAnimated:YES];
+    } else {
+        [self dismissViewControllerAnimated:YES completion:nil];
+    }
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if (section == 0) return 1;
+    if (section == 1) return 2;
+    return 2;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    if (section == 0) return @"总开关";
+    if (section == 1) return @"参数";
+    return @"说明";
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    // 上层 push 时会把标题改成「自动切歌  v1.0」，这里压回干净的名字。
+    self.title = @"自动切歌";
+    [self.tableView reloadData];
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 0) return @"关掉之后插件完全不碰播放器，卡住也不跳。这一项和收纳列表那一行的开关是同一个键，两边同步。";
+    if (section == 1) return @"点一行改数值，改完下一轮检测就生效，不用重启 App。";
+    return nil;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section == 2) {
+        // 说明两行用副标题样式，正文能换行，别被 Value1 挤成一行。
+        static NSString *noteReuse = @"CodaShelfAutoNextNoteCell";
+        UITableViewCell *note = [tableView dequeueReusableCellWithIdentifier:noteReuse];
+        if (!note) note = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:noteReuse];
+        note.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+        note.detailTextLabel.numberOfLines = 0;
+        note.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+        note.accessoryView = nil;
+        note.accessoryType = UITableViewCellAccessoryNone;
+        note.selectionStyle = UITableViewCellSelectionStyleNone;
+        if (indexPath.row == 0) {
+            note.textLabel.text = @"怎么判断卡住";
+            note.detailTextLabel.text = @"播放器显示在播、进度却连续几十秒没往前走，就当成卡住，发一次「下一首」。";
+        } else {
+            note.textLabel.text = @"为什么还要限次数";
+            note.detailTextLabel.text = @"整个队列都放不出来时，不限制会一路跳到底。连跳够次数后插件停手，等你自己处理。";
+        }
+        return note;
+    }
+
+    static NSString *reuse = @"CodaShelfAutoNextCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:reuse];
+    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+    cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    cell.accessoryView = nil;
+    cell.accessoryType = UITableViewCellAccessoryNone;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+
+    if (indexPath.section == 0) {
+        cell.textLabel.text = @"卡住就自动下一首";
+        cell.detailTextLabel.text = nil;
+        UISwitch *toggle = [[UISwitch alloc] init];
+        toggle.on = CodaShelfBool(@"AutoNextEnabled", YES);
+        objc_setAssociatedObject(toggle, &CodaShelfKeyAssociation, @"AutoNextEnabled",
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+        return cell;
+    }
+
+    double seconds = CodaShelfDouble(@"AutoNextStallSeconds", 10);
+    double skips = CodaShelfDouble(@"AutoNextMaxSkips", 5);
+    if (indexPath.row == 0) {
+        cell.textLabel.text = @"卡住多少秒算卡住";
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%g 秒", seconds];
+    } else {
+        cell.textLabel.text = @"最多连跳几首";
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%g 次", skips];
+    }
+    cell.detailTextLabel.textColor = UIColor.systemBlueColor;
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    return cell;
+}
+
+- (void)toggleChanged:(UISwitch *)sender {
+    NSString *key = objc_getAssociatedObject(sender, &CodaShelfKeyAssociation);
+    if (![key isKindOfClass:NSString.class] || key.length == 0) return;
+    CodaShelfSetBool(key, sender.isOn);
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section != 1) return;
+
+    if (indexPath.row == 0) {
+        [self askForNumberWithTitle:@"卡住多少秒算卡住"
+                             detail:@"播放进度连续这么久没动才跳，太短容易把正常缓冲切掉。建议 8 ~ 15 秒。"
+                                key:@"AutoNextStallSeconds"
+                           fallback:10
+                            minimum:3
+                            maximum:120
+                          isInteger:NO];
+    } else {
+        [self askForNumberWithTitle:@"最多连跳几首"
+                             detail:@"连续跳这么多次后插件停手，避免整个队列都放不出来时一路跳空。建议 3 ~ 10 次。"
+                                key:@"AutoNextMaxSkips"
+                           fallback:5
+                            minimum:1
+                            maximum:50
+                          isInteger:YES];
+    }
+}
+
+- (void)askForNumberWithTitle:(NSString *)title
+                       detail:(NSString *)detail
+                          key:(NSString *)key
+                     fallback:(double)fallback
+                      minimum:(double)minimum
+                      maximum:(double)maximum
+                    isInteger:(BOOL)isInteger {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+                                                                   message:detail
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.keyboardType = isInteger ? UIKeyboardTypeNumberPad : UIKeyboardTypeDecimalPad;
+        field.text = [NSString stringWithFormat:@"%g", CodaShelfDouble(key, fallback)];
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        NSString *text = alert.textFields.firstObject.text ?: @"";
+        double value = text.doubleValue;
+        if (value < minimum) value = minimum;
+        if (value > maximum) value = maximum;
+        if (isInteger) value = (double)((NSInteger)value);
+        CodaShelfSetDouble(key, value);
+        [weakSelf.tableView reloadData];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 @end
@@ -735,6 +934,10 @@ static BOOL CodaShelfLoadAudioFX(void) {
 @property (nonatomic, copy) NSString *version;
 @property (nonatomic, copy) NSString *repo;
 @property (nonatomic, copy) NSString *summary;
+/// 列表行右侧开关写哪个键（语义是「启用」，直接用插件自己读的键）。
+@property (nonatomic, copy) NSString *enableKey;
+/// 没有自己的设置页、点一下只能跳作者仓库的插件（比如动态封面）。
+@property (nonatomic, assign) BOOL browseOnly;
 @end
 
 /// 从插件自己的二进制里读它写死的仓库地址（形如 github.com/owner/repo），
@@ -994,6 +1197,12 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
         ? [NSString stringWithFormat:@"%@  %@", meta.name, meta.version]
         : [NSString stringWithFormat:@"%@  v%@", meta.name, meta.version];
         row.detail = meta.summary;
+        row.enableKey = meta.enableKey;
+        if (meta.browseOnly) {
+            // 没有自己的设置页：点一下开作者仓库，别弹「没找到设置页」。
+            row.pluginKey = nil;
+            row.repoKey = meta.repo;
+        }
         [plugins addObject:row];
     }
     if (plugins.count > 0) [built addObject:plugins];
@@ -1066,6 +1275,9 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
     }
     cell.textLabel.text = row.title;
     cell.detailTextLabel.text = row.detail;
+    // 复用前先把颜色恢复，否则被关掉的插件行会把灰字带到别的行。
+    cell.textLabel.textColor = UIColor.labelColor;
+    cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
     cell.accessoryView = nil;
     cell.accessoryType = UITableViewCellAccessoryNone;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -1076,6 +1288,33 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
             ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         cell.accessoryView = nil;
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    } else if (row.enableKey.length > 0) {
+        // 开关直接对应插件自己读的「启用」键，不经过 xxxDisabled 的取反。
+        UISwitch *toggle = [[UISwitch alloc] init];
+        toggle.on = CodaShelfBool(row.enableKey, YES);
+        toggle.onTintColor = UIColor.systemRedColor;
+        objc_setAssociatedObject(toggle, &CodaShelfKeyAssociation, row.enableKey,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [toggle addTarget:self action:@selector(enableToggleChanged:) forControlEvents:UIControlEventValueChanged];
+        if (row.pluginKey.length > 0) {
+            // 这个插件还有设置页：开关右边挂一个箭头，点行进去，开关本身照旧可点。
+            UIImageView *chevron = [[UIImageView alloc] initWithImage:
+                [UIImage systemImageNamed:@"chevron.right"]];
+            chevron.tintColor = UIColor.tertiaryLabelColor;
+            chevron.contentMode = UIViewContentModeScaleAspectFit;
+            chevron.frame = CGRectMake(0, 9, 9, 14);
+            toggle.frame = CGRectMake(22, 0, 51, 31);
+            UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 73, 31)];
+            [holder addSubview:chevron];
+            [holder addSubview:toggle];
+            cell.accessoryView = holder;
+            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        } else {
+            cell.accessoryView = toggle;
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        }
+        cell.accessoryType = UITableViewCellAccessoryNone;
+        cell.textLabel.textColor = toggle.isOn ? UIColor.labelColor : UIColor.secondaryLabelColor;
     } else if (row.pluginKey.length > 0) {
         NSString *disabledKey = CodaShelfPluginDisabledKey(row.pluginKey);
         if (disabledKey.length > 0) {
@@ -1095,8 +1334,34 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
         } else {
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         }
+    } else if (row.repoKey.length > 0) {
+        // 只做展示的插件（比如动态封面）：箭头提示能点，点开跳作者仓库。
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     }
     return cell;
+}
+
+- (void)enableToggleChanged:(UISwitch *)sender {
+    NSString *key = objc_getAssociatedObject(sender, &CodaShelfKeyAssociation);
+    if (![key isKindOfClass:NSString.class] || key.length == 0) return;
+    CodaShelfSetBool(key, sender.isOn);
+
+    // 只刷这一行，顺手把灰/黑的文字状态也跟着变。
+    NSIndexPath *target = nil;
+    for (NSInteger section = 0; section < (NSInteger)self.sections.count && !target; section++) {
+        NSArray *rows = self.sections[section];
+        for (NSInteger index = 0; index < (NSInteger)rows.count; index++) {
+            CodaShelfRow *row = rows[index];
+            if ([row.enableKey isEqualToString:key]) {
+                target = [NSIndexPath indexPathForRow:index inSection:section];
+                break;
+            }
+        }
+    }
+    if (target) {
+        [self.tableView reloadRowsAtIndexPaths:@[target] withRowAnimation:UITableViewRowAnimationNone];
+    }
 }
 
 - (void)pluginToggleChanged:(UISwitch *)sender {
@@ -1482,7 +1747,10 @@ static NSString *CodaShelfVersionOrUnknown(NSString *version) {
 }
 
 static BOOL CodaShelfVersionIsUnknown(NSString *version) {
-    return ![version isKindOfClass:NSString.class] || [version isEqualToString:@"未知"];
+    // 「未安装」也不该加 v 前缀，标题直接写「动态封面  未安装」。
+    return ![version isKindOfClass:NSString.class]
+        || [version isEqualToString:@"未知"]
+        || [version isEqualToString:@"未安装"];
 }
 
 /// 插件收纳自己的版本：优先读注入进包里的 dylib 二进制，读不到才用编译时常量。
@@ -1540,10 +1808,43 @@ static NSString *CodaShelfSelfVersion(void) {
         meta.summary = @"十段均衡、七组预设、低音增强与悬浮 FX 面板，实时处理音频";
         [list addObject:meta];
     }
+
+    // 自动切歌：播放卡住超过 N 秒自动跳下一首（CodaAutoNext.dylib）。
+    if (CodaShelfDylibInstalled(@"CodaAutoNext.dylib")) {
+        CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
+        meta.key = @"自动切歌";
+        meta.name = @"自动切歌";
+        meta.version = CodaShelfVersionOrUnknown(CodaShelfVersionAfterToken(CodaShelfBinaryData(@"CodaAutoNext.dylib"), @"CodaVer|AutoNext|"));
+        meta.repo = @"lanrenwanji/coda-plugins";
+        meta.enableKey = @"AutoNextEnabled";
+        meta.summary = @"播放卡住（缓冲、无声、进度不动）超过 10 秒就跳下一首，最多连跳 5 次";
+        [list addObject:meta];
+    }
+
+    // 动态封面：收录进来（可发现 + 可检测），没装也列一行，点一下去作者仓库。
+    // 它没有设置页，所以只挂仓库地址，不挂 pluginKey。
+    {
+        BOOL installed = CodaShelfDylibInstalled(@"CodaDynamicCover.dylib");
+        CodaShelfPluginMeta *meta = [CodaShelfPluginMeta new];
+        meta.key = @"动态封面";
+        meta.name = @"动态封面";
+        meta.version = installed
+            ? CodaShelfVersionOrUnknown(CodaShelfVersionAfterToken(CodaShelfBinaryData(@"CodaDynamicCover.dylib"), @"CodaVer|DynamicCover|"))
+            : @"未安装";
+        meta.repo = @"kang12138250-byte/coda-dynamic-cover";
+        meta.browseOnly = YES;
+        meta.summary = installed
+            ? @"锁屏播放网易云的动态封面，需要 iOS 26 以上（CodaDynamicCover.dylib 已装）"
+            : @"锁屏播放网易云的动态封面，需要 iOS 26 以上（还没装，点一下去作者仓库）";
+        [list addObject:meta];
+    }
     return list;
 }
 
 - (UIViewController *)settingsControllerForPlugin:(NSString *)key {
+    if ([key containsString:@"自动切歌"]) {
+        return [CodaShelfAutoNextVC new];
+    }
     if ([key containsString:@"音效增强"]) {
         return [CodaShelfAudioFXVC new];
     }
