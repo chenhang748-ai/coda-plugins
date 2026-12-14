@@ -100,13 +100,7 @@ static MPMediaItemArtwork *CodaArtRoundWrap(MPMediaItemArtwork *original) {
     MPMediaItemArtwork *cached = objc_getAssociatedObject(original, CodaArtRoundCacheKey);
     if ([cached isKindOfClass:MPMediaItemArtwork.class]) return cached;
 
-    CGSize bounds = CGSizeMake(512, 512);
-    @try {
-        bounds = original.boundsSize;
-    } @catch (__unused NSException *exception) {
-        bounds = CGSizeMake(512, 512);
-    }
-    if (bounds.width < 1 || bounds.height < 1) bounds = CGSizeMake(512, 512);
+    CGSize bounds = CGSizeMake(2048, 2048);
 
     CGFloat maxSize = CodaArtRoundMaxSize();
     MPMediaItemArtwork *wrapped = [[MPMediaItemArtwork alloc] initWithBoundsSize:bounds
