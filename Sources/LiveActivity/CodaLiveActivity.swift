@@ -3,6 +3,9 @@ import Foundation
 import MediaPlayer
 import UIKit
 
+// 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.0"
+
 /// 宿主进程里的实时活动控制器。
 ///
 /// 不 hook Coda 的 Swift 内部（PlayerService 是纯 Swift 类，没有 ObjC 可见性），
@@ -56,7 +59,7 @@ final class CodaLiveActivityController {
             RunLoop.main.add(timer, forMode: .common)
         }
         tick()
-        NSLog("[CodaPlugins/LiveActivity] 已启动")
+        NSLog("[CodaPlugins/LiveActivity] 已启动 %@", codaLiveVersionMark)
     }
 
     // MARK: - 同步 now-playing
