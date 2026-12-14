@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   PINNED_XCODE: /Applications/Xcode_26.3.app/Contents/Developer
@@ -99,3 +99,15 @@ jobs:
         with:
           name: coda-017-shortcuts
           path: ${{ runner.temp }}/out/*.ipa
+
+      - name: 挂到预览版以便直接下载
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release delete build-latest -y --cleanup-tag || true
+          gh release create build-latest "$RUNNER_TEMP"/out/*.ipa \
+            --title "自动预览构建" \
+            --notes "commit: $GITHUB_SHA" \
+            --prerelease
