@@ -19,6 +19,15 @@ def run(*args):
 
 fw = os.path.join(APP, "Frameworks")
 os.makedirs(fw, exist_ok=True)
+
+# 某个插件这次没编出来就别把整包打废：跳过并打日志，余下的照常注入。
+def present(name):
+    if os.path.exists(os.path.join(PLUGINS, name)):
+        return True
+    print("跳过缺失的插件:", name)
+    return False
+
+LOAD = [name for name in LOAD if present(name)]
 for name in LOAD:
     shutil.copyfile(os.path.join(PLUGINS, name), os.path.join(fw, name))
 

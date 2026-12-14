@@ -49,6 +49,14 @@ jobs:
           tail -n 20 plugin-build.log
           ls -l build/*.dylib
 
+      - name: 取 CodaTweak（无源码，沿用上版发布产物）
+        run: |
+          set -euo pipefail
+          curl -fL -o build/CodaTweak.dylib \
+            https://github.com/lanrenwanji/coda-plugins/releases/download/v2.46/CodaTweak-v1.30.dylib \
+            || { echo "::warning::CodaTweak 取不到，本次不注入"; rm -f build/CodaTweak.dylib; }
+          ls -l build/ || true
+
       - name: 编译歌词增强
         run: |
           git clone --depth 1 https://github.com/GJY1026/coda-lyrics lyrics-src
@@ -91,9 +99,10 @@ jobs:
 
       - name: 注入插件并打包 IPA
         run: |
-          set -euo pipefail
+          set -o pipefail
           APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
-          python3 .github/scripts/pack_ipa.py "$APP" "$GITHUB_WORKSPACE/build" "$RUNNER_TEMP/out"
+          python3 .github/scripts/pack_ipa.py "$APP" "$GITHUB_WORKSPACE/build" "$RUNNER_TEMP/out" \
+            2>&1 | tee "$RUNNER_TEMP/pack.log"
 
       - name: 记录失败日志
         if: failure()
@@ -103,6 +112,8 @@ jobs:
             tail -n 120 plugin-build.log 2>/dev/null || true
             echo "=== app.log ==="
             tail -n 150 "$RUNNER_TEMP/app.log" 2>/dev/null || true
+            echo "=== pack.log ==="
+            tail -n 80 "$RUNNER_TEMP/pack.log" 2>/dev/null || true
           } > app-ci.log
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
