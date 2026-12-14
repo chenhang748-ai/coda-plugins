@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""给 Coda 0.1.7 源码打界面补丁。
+"""给 Coda 0.1.7 源码打界面补丁：底部迷你播放条的封面改成圆形。
 
-目前只做一件事：底部迷你播放栏的专辑封面改成圆形，并且让它的上、下、左边距
-都和播放栏容器的内边距一致（64pt 高的栏 + 40pt 圆的封面 + 左右各 12pt）。
+三处：
+1. DesignSystem/Components.swift  PlayerArtworkFrame 的卡片形状：dock 用正圆。
+   （iPad / Mac 的 DockedPlayerBar 走这个 modifier）
+2. Features/Player/PlayerBar.swift  DockedPlayerBar 左右内边距 16 → 12，和上下一致。
+3. Features/GlassTabBar.swift  iPhone 底栏迷你条 IOSMiniPlayerBar：
+   封面从圆角 7 改成正圆，左右内边距改成和上下同值（非内联 6 / 内联 3）。
 
 用法：python3 Scripts/patch_ui.py <Coda 源码根目录>
 """
@@ -26,11 +30,23 @@ NEW_SHAPE = """    private var shape: AnyShape {
         return AnyShape(RoundedRectangle(cornerRadius: cornerRadius ?? radius, style: .continuous))
     }"""
 
-OLD_PAD = """            .padding(.horizontal, 16)
+OLD_DOCK_PAD = """            .padding(.horizontal, 16)
             .frame(width: proxy.size.width, height: Theme.Layout.playerBarHeight)"""
 
-NEW_PAD = """            .padding(.horizontal, 12)
+NEW_DOCK_PAD = """            .padding(.horizontal, 12)
             .frame(width: proxy.size.width, height: Theme.Layout.playerBarHeight)"""
+
+OLD_MINI_CLIP = """                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
+                .shadow(color: .black.opacity(0.15), radius: 4, y: 1)"""
+
+NEW_MINI_CLIP = """                .clipShape(Circle())
+                .shadow(color: .black.opacity(0.15), radius: 4, y: 1)"""
+
+OLD_MINI_PAD = """        .padding(.horizontal, presentation.isInline ? 8 : 12)
+        .padding(.vertical, presentation.isInline ? 3 : 6)"""
+
+NEW_MINI_PAD = """        .padding(.horizontal, presentation.isInline ? 3 : 6)
+        .padding(.vertical, presentation.isInline ? 3 : 6)"""
 
 
 def patch(path: pathlib.Path, old: str, new: str, label: str) -> None:
@@ -50,12 +66,18 @@ def main() -> None:
     root = pathlib.Path(sys.argv[1])
     components = root / "Sources/Coda/DesignSystem/Components.swift"
     player_bar = root / "Sources/Coda/Features/Player/PlayerBar.swift"
-    for path in (components, player_bar):
+    glass_tab = root / "Sources/Coda/Features/GlassTabBar.swift"
+    for path in (components, player_bar, glass_tab):
         if not path.exists():
             raise SystemExit(f"找不到源码文件: {path}")
-    print("==> 底栏圆形封面")
-    patch(components, OLD_SHAPE, NEW_SHAPE, "封面形状")
-    patch(player_bar, OLD_PAD, NEW_PAD, "底栏左右边距")
+
+    print("==> 播放器封面形状")
+    patch(components, OLD_SHAPE, NEW_SHAPE, "dock 封面改正圆")
+    patch(player_bar, OLD_DOCK_PAD, NEW_DOCK_PAD, "iPad/Mac 底栏内边距 16→12")
+
+    print("==> iPhone 底栏迷你条")
+    patch(glass_tab, OLD_MINI_CLIP, NEW_MINI_CLIP, "封面改正圆")
+    patch(glass_tab, OLD_MINI_PAD, NEW_MINI_PAD, "左右内边距对齐上下")
     print("完成")
 
 
