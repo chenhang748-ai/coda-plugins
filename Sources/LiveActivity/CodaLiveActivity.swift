@@ -100,8 +100,8 @@ final class CodaLiveActivityController {
 
     /// 把 now-playing 的封面压成 64×64 JPEG，再 base64 传给卡片；太大就放弃。
     private static func artworkBase64(from info: [String: Any]?) -> String? {
-        guard let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork else { return nil }
-        let image = artwork.image(at: CGSize(width: 64, height: 64))
+        guard let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork,
+              let image = artwork.image(at: CGSize(width: 64, height: 64)) else { return nil }
         guard let data = image.jpegData(compressionQuality: 0.6), data.count <= 12_000 else { return nil }
         return data.base64EncodedString()
     }
