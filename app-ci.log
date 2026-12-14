@@ -1,0 +1,24 @@
+=== plugin-build.log ===
+mkdir -p /Users/runner/work/coda-plugins/coda-plugins/build
+clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk -fobjc-arc -O2 -Wall -dynamiclib \
+		-framework Foundation -framework UIKit -framework AVFoundation -framework MediaPlayer -framework QuartzCore \
+		-install_name @rpath/CodaAutoPlay.dylib \
+		-o /Users/runner/work/coda-plugins/coda-plugins/build/CodaAutoPlay.dylib Sources/AutoPlay/CodaAutoPlay.m
+clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk -fobjc-arc -O2 -Wall -c -o /Users/runner/work/coda-plugins/coda-plugins/build/Bootstrap.o Sources/LiveActivity/Bootstrap.c
+swiftc -target arm64-apple-ios16.2 -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk -O -swift-version 5 -module-name CodaPluginsLiveActivityV2 -emit-library -o /Users/runner/work/coda-plugins/coda-plugins/build/CodaLiveActivity.dylib \
+		Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
+		Sources/LiveActivity/CodaLiveActivity.swift \
+		/Users/runner/work/coda-plugins/coda-plugins/build/Bootstrap.o \
+		-framework UIKit -framework MediaPlayer -framework ActivityKit \
+		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
+Sources/LiveActivity/CodaLiveActivity.swift:105:26: error: value of optional type 'UIImage?' must be unwrapped to refer to member 'jpegData' of wrapped base type 'UIImage'
+103 |         guard let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork else { return nil }
+104 |         let image = artwork.image(at: CGSize(width: 64, height: 64))
+105 |         guard let data = image.jpegData(compressionQuality: 0.6), data.count <= 12_000 else { return nil }
+    |                          |- error: value of optional type 'UIImage?' must be unwrapped to refer to member 'jpegData' of wrapped base type 'UIImage'
+    |                          |- note: chain the optional using '?' to access member 'jpegData' only for non-'nil' base values
+    |                          `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+106 |         return data.base64EncodedString()
+107 |     }
+make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaLiveActivity.dylib] Error 1
+=== app.log ===
