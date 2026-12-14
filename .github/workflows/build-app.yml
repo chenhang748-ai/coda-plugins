@@ -68,6 +68,9 @@ jobs:
           cat AppIntents/CodaAppShortcuts.swift >> "$SRC/Sources/iOS&iPadOS/CodaIOSApp.swift"
           grep -c "CodaPlayLikedIntent" "$SRC/Sources/iOS&iPadOS/CodaIOSApp.swift"
 
+      - name: 应用界面补丁（底栏圆形封面）
+        run: python3 Scripts/patch_ui.py "$RUNNER_TEMP/Coda-0.1.7"
+
       - name: 编译未签名 iOS App
         run: |
           set -euo pipefail

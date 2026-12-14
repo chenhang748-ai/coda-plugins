@@ -1,5 +1,6 @@
 import ActivityKit
 import SwiftUI
+import UIKit
 import WidgetKit
 
 // 深链用本插件合集专用的 scheme（coda-plugins-x），而不用 coda / coda-plugins。
@@ -24,8 +25,7 @@ struct CodaPluginsLiveActivityWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: "music.note")
-                        .font(.body)
+                    CircleArtwork(base64: context.state.artworkBase64, size: 44)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -57,14 +57,41 @@ struct CodaPluginsLiveActivityWidget: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: "music.note")
+                CircleArtwork(base64: context.state.artworkBase64, size: 20)
             } compactTrailing: {
                 Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
             } minimal: {
-                Image(systemName: "music.note")
+                CircleArtwork(base64: context.state.artworkBase64, size: 16)
             }
             .widgetURL(codaOpenURL)
         }
+    }
+}
+
+/// 圆形封面：有图就用图，没图退回音符，永远和容器保持同样的上下左边距。
+struct CircleArtwork: View {
+    let base64: String?
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let base64,
+               let data = Data(base64Encoded: base64),
+               let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    Color.primary.opacity(0.12)
+                    Image(systemName: "music.note")
+                        .font(.system(size: size * 0.42, weight: .semibold))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .contentShape(Circle())
     }
 }
 
@@ -72,9 +99,8 @@ private struct LockScreenCard: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "music.note")
-                .font(.title3)
+        HStack(spacing: 12) {
+            CircleArtwork(base64: state.artworkBase64, size: 56)
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.title)
                     .font(.headline)
@@ -88,7 +114,6 @@ private struct LockScreenCard: View {
             Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
                 .font(.body)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(16)
     }
 }

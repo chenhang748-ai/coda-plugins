@@ -21,6 +21,7 @@ final class CodaLiveActivityController {
     private var lastTitle = ""
     private var lastSubtitle = ""
     private var lastPlaying = false
+    private var lastArtworkBase64: String?
     private var emptyTicks = 0
     private var started = false
 
@@ -85,6 +86,9 @@ final class CodaLiveActivityController {
         emptyTicks = 0
 
         let shownSubtitle = subtitle.isEmpty ? "Coda" : subtitle
+        if title != lastTitle || activity == nil {
+            lastArtworkBase64 = Self.artworkBase64(from: info)
+        }
         if activity == nil {
             request(title: title, subtitle: shownSubtitle, playing: playing)
         } else if title != lastTitle || shownSubtitle != lastSubtitle || playing != lastPlaying {
@@ -94,10 +98,23 @@ final class CodaLiveActivityController {
 
     // MARK: - ActivityKit
 
+    /// 把 now-playing 的封面压成 64×64 JPEG，再 base64 传给卡片；太大就放弃。
+    private static func artworkBase64(from info: [String: Any]?) -> String? {
+        guard let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork else { return nil }
+        let image = artwork.image(at: CGSize(width: 64, height: 64))
+        guard let data = image.jpegData(compressionQuality: 0.6), data.count <= 12_000 else { return nil }
+        return data.base64EncodedString()
+    }
+
     private func request(title: String, subtitle: String, playing: Bool) {
         let attributes = CodaPluginsActivityAttributesV2(appName: "Coda")
         let content = ActivityContent(
-            state: CodaPluginsActivityAttributesV2.ContentState(title: title, subtitle: subtitle, isPlaying: playing),
+            state: CodaPluginsActivityAttributesV2.ContentState(
+                title: title,
+                subtitle: subtitle,
+                isPlaying: playing,
+                artworkBase64: lastArtworkBase64
+            ),
             staleDate: nil
         )
         do {
@@ -118,7 +135,12 @@ final class CodaLiveActivityController {
         lastSubtitle = subtitle
         lastPlaying = playing
         let content = ActivityContent(
-            state: CodaPluginsActivityAttributesV2.ContentState(title: title, subtitle: subtitle, isPlaying: playing),
+            state: CodaPluginsActivityAttributesV2.ContentState(
+                title: title,
+                subtitle: subtitle,
+                isPlaying: playing,
+                artworkBase64: lastArtworkBase64
+            ),
             staleDate: nil
         )
         Task {

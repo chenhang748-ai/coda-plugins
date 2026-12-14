@@ -15,11 +15,14 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
         public var subtitle: String
         /// 是否正在播放，用来切换右侧波形 / 暂停图标。
         public var isPlaying: Bool
+        /// 当前歌曲封面（64×64 JPEG 的 base64）。空则回退成音符图标。
+        public var artworkBase64: String?
 
-        public init(title: String, subtitle: String, isPlaying: Bool) {
+        public init(title: String, subtitle: String, isPlaying: Bool, artworkBase64: String? = nil) {
             self.title = title
             self.subtitle = subtitle
             self.isPlaying = isPlaying
+            self.artworkBase64 = artworkBase64
         }
     }
 
