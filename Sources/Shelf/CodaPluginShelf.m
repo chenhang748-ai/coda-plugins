@@ -28,8 +28,11 @@
 
 static NSString *const CodaShelfConfigFile = @"CodaPlugins.plist";
 static const NSInteger CodaShelfButtonTag = 0x53484631; // 'SHF1'
-static NSString *const CodaShelfVersion = @"2.45";
+static NSString *const CodaShelfVersion = @"2.46";
+/// 自身版本也写进二进制，运行时优先读它，改版本时只改上面那一行即可。
+static NSString *const CodaShelfVersionMark = @"CodaVer|Shelf|2.46";
 static BOOL CodaShelfVersionIsUnknown(NSString *version);
+static NSString *CodaShelfSelfVersion(void);
 static char CodaShelfKeyAssociation;
 
 #pragma mark - 配置
@@ -1014,7 +1017,7 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
     label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
     label.textColor = UIColor.secondaryLabelColor;
 
-    NSString *versionLine = [NSString stringWithFormat:@"插件收纳  v%@", CodaShelfVersion];
+    NSString *versionLine = [NSString stringWithFormat:@"插件收纳  v%@", CodaShelfSelfVersion()];
     NSString *repoLine = @"github.com/lanrenwanji/coda-plugins";
     NSMutableParagraphStyle *centered = [[NSMutableParagraphStyle alloc] init];
     centered.alignment = NSTextAlignmentCenter;
@@ -1165,11 +1168,16 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
         if (meta.repo.length == 0 || [seen containsObject:meta.repo]) continue;
         [seen addObject:meta.repo];
         NSString *label = meta.name;
-        if ([meta.repo isEqualToString:@"lanrenwanji/coda-plugins"]) label = @"插件收纳";
-        [targets addObject:@{@"name": label, @"version": meta.version, @"repo": meta.repo}];
+        NSString *currentVersion = meta.version;
+        if ([meta.repo isEqualToString:@"lanrenwanji/coda-plugins"]) {
+            // 车机播放、灵动岛实时活动都在同一个仓库，原来这条行的版本会取自它们（v1.0）。
+            label = @"插件收纳";
+            currentVersion = CodaShelfSelfVersion();
+        }
+        [targets addObject:@{@"name": label, @"version": currentVersion, @"repo": meta.repo}];
     }
     if (![seen containsObject:@"lanrenwanji/coda-plugins"]) {
-        [targets addObject:@{@"name": @"插件收纳", @"version": CodaShelfVersion,
+        [targets addObject:@{@"name": @"插件收纳", @"version": CodaShelfSelfVersion(),
                              @"repo": @"lanrenwanji/coda-plugins"}];
     }
 
@@ -1361,7 +1369,7 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
 
     if ([row.title isEqualToString:@"关于插件收纳"]) {
         [self presentAlertTitle:@"Coda 插件收纳"
-                         message:[NSString stringWithFormat:@"版本 %@\ngithub.com/lanrenwanji/coda-plugins", CodaShelfVersion]];
+                         message:[NSString stringWithFormat:@"版本 %@\ngithub.com/lanrenwanji/coda-plugins", CodaShelfSelfVersion()]];
         return;
     }
 
@@ -1475,6 +1483,16 @@ static NSString *CodaShelfVersionOrUnknown(NSString *version) {
 
 static BOOL CodaShelfVersionIsUnknown(NSString *version) {
     return ![version isKindOfClass:NSString.class] || [version isEqualToString:@"未知"];
+}
+
+/// 插件收纳自己的版本：优先读注入进包里的 dylib 二进制，读不到才用编译时常量。
+static NSString *CodaShelfSelfVersion(void) {
+    NSString *version = CodaShelfVersionAfterToken(CodaShelfBinaryData(@"CodaPluginShelf.dylib"), @"CodaVer|Shelf|");
+    if (version.length == 0) {
+        NSLog(@"[CodaShelf] 未能读到自身版本 %@，回退 %@", CodaShelfVersionMark, CodaShelfVersion);
+        version = CodaShelfVersion;
+    }
+    return version;
 }
 - (NSArray *)pluginMetas {
     NSMutableArray *list = [NSMutableArray array];
@@ -2164,7 +2182,7 @@ static void CodaShelfApplySafariStyleHook(id self, SEL _cmd) {
             [weakSelf installSafariFlashGuard];
         });
     }
-    NSLog(@"[CodaShelf] 已加载 v%@", CodaShelfVersion);
+    NSLog(@"[CodaShelf] 已加载 v%@", CodaShelfSelfVersion());
 }
 
 - (void)tick {
