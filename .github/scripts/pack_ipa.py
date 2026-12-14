@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""把插件注入 0.1.7 源码编译出来的 app，打成 ipa。
+
+用法: pack_ipa.py <CodaIOS.app 路径> <插件产物目录> <输出目录>
+"""
+import os, shutil, subprocess, sys, zipfile
+
+APP, PLUGINS, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+LOAD = ["CodaPluginShelf.dylib", "CodaAutoPlay.dylib", "CodaLiveActivity.dylib", "CodaTweak.dylib"]
+
+
+def run(*args):
+    r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit("失败: %s\n%s\n%s" % (args, r.stdout, r.stderr))
+    print(r.stdout.strip() or r.stderr.strip())
+
+
+fw = os.path.join(APP, "Frameworks")
+os.makedirs(fw, exist_ok=True)
+for name in LOAD:
+    shutil.copyfile(os.path.join(PLUGINS, name), os.path.join(fw, name))
+
+# 歌词增强走 App 根目录的老位置（CodaLyrics.dylib），和以前一样。
+lyrics = os.path.join(PLUGINS, "CodaLyricsEnhance.dylib")
+if os.path.exists(lyrics):
+    shutil.copyfile(lyrics, os.path.join(APP, "CodaLyrics.dylib"))
+
+fx = os.path.join(PLUGINS, "CodaAudioFX.dylib")
+if os.path.exists(fx):
+    shutil.copyfile(fx, os.path.join(fw, "CodaAudioFX.dylib"))
+
+appex_src = os.path.join(PLUGINS, "CodaPluginsLiveActivity.appex")
+plug = os.path.join(APP, "PlugIns")
+os.makedirs(plug, exist_ok=True)
+appex_dst = os.path.join(plug, "CodaPluginsLiveActivity.appex")
+if os.path.isdir(appex_dst):
+    shutil.rmtree(appex_dst)
+shutil.copytree(appex_src, appex_dst)
+
+exe = os.path.join(APP, "CodaIOS")
+for name in LOAD:
+    run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe,
+        "@executable_path/Frameworks/" + name)
+run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe,
+    "@executable_path/CodaLyrics.dylib")
+run(sys.executable, os.path.join(ROOT, "Scripts", "patch_plist.py"), os.path.join(APP, "Info.plist"))
+
+for dirpath, dirs, files in os.walk(APP):
+    for fn in files:
+        if fn.endswith(".dylib") or fn == "CodaIOS" or fn == "CodaPluginsLiveActivity":
+            os.chmod(os.path.join(dirpath, fn), 0o755)
+
+meta = os.path.join(APP, "Metadata.appintents")
+print("Metadata.appintents 存在:", os.path.isdir(meta))
+if os.path.isdir(meta):
+    data = os.path.join(meta, "extract.actionsdata")
+    if os.path.exists(data):
+        import json
+        m = json.load(open(data))
+        for key, entry in m.get("actions", {}).items():
+            print("  intent", key, "->", entry.get("mangledTypeName"))
+
+os.makedirs(OUT, exist_ok=True)
+stage = os.path.join(OUT, "Payload")
+if os.path.isdir(stage):
+    shutil.rmtree(stage)
+os.makedirs(stage)
+shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
+
+ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v47.ipa")
+with zipfile.ZipFile(ipa, "w") as z:
+    for base, dirs, files in os.walk(OUT):
+        for fn in files:
+            if not base.startswith(stage):
+                continue
+            full = os.path.join(base, fn)
+            rel = os.path.relpath(full, OUT).replace(os.sep, "/")
+            zi = zipfile.ZipInfo(rel)
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = (0o755 if os.access(full, os.X_OK) else 0o644) << 16
+            with open(full, "rb") as fh:
+                z.writestr(zi, fh.read(), compresslevel=9)
+print("ipa", ipa, os.path.getsize(ipa))
