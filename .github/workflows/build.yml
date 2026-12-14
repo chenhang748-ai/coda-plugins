@@ -1,8 +1,9 @@
 name: build
 
+# 只留手动触发：日常出包走 build-app（macos-26 + Xcode 26.3，能真正编出 IPA）。
+# 这个工作流跑的是 macos-15 + Xcode 16.4，CodaArtRound 会缺 CoreGraphics 符号链接失败，
+# 而且每次 push 都跑会跟 build-app 抢 macOS 队列，把出包时间拖很久。
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:
