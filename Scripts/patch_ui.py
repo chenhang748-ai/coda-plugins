@@ -40,6 +40,7 @@ OLD_MINI_CLIP = """                .clipShape(RoundedRectangle(cornerRadius: The
                 .shadow(color: .black.opacity(0.15), radius: 4, y: 1)"""
 
 NEW_MINI_CLIP = """                .clipShape(Circle())
+                .mask(Circle())
                 .shadow(color: .black.opacity(0.15), radius: 4, y: 1)"""
 
 OLD_MINI_PAD = """        .padding(.horizontal, presentation.isInline ? 8 : 12)
@@ -76,7 +77,7 @@ def main() -> None:
     patch(player_bar, OLD_DOCK_PAD, NEW_DOCK_PAD, "iPad/Mac 底栏内边距 16→12")
 
     print("==> iPhone 底栏迷你条")
-    patch(glass_tab, OLD_MINI_CLIP, NEW_MINI_CLIP, "封面改正圆")
+    patch(glass_tab, OLD_MINI_CLIP, NEW_MINI_CLIP, "封面改正圆（clip + mask 双保险）")
     patch(glass_tab, OLD_MINI_PAD, NEW_MINI_PAD, "左右内边距对齐上下")
     print("完成")
 
