@@ -18,7 +18,7 @@ env:
   PINNED_XCODE: /Applications/Xcode_26.3.app/Contents/Developer
   CODA_TAG: v0.1.7
   CODA_VERSION: "0.1.7"
-  CODA_BUILD: "103"
+  CODA_BUILD: "104"
 
 jobs:
   ios:
@@ -49,13 +49,40 @@ jobs:
           tail -n 20 plugin-build.log
           ls -l build/*.dylib
 
-      - name: 取 CodaTweak（无源码，沿用上版发布产物）
+      - name: 取第三方插件最新发布版
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          curl -fL -o build/CodaTweak.dylib \
-            https://github.com/lanrenwanji/coda-plugins/releases/download/v2.46/CodaTweak-v1.30.dylib \
-            || { echo "::warning::CodaTweak 取不到，本次不注入"; rm -f build/CodaTweak.dylib; }
-          ls -l build/ || true
+          # 这两个插件没有源码在仓里，只能拿上游发布出来的 dylib。
+          # 以前把版本号写死在下载地址里，上游发了新版也一直装旧的；
+          # 改成每次构建都问一次 latest，拿到哪个装哪个。
+          set -uo pipefail
+          mkdir -p build
+          : > build/plugin-sources.txt
+
+          fetch_latest() {
+            repo="$1"; dest="$2"; verfile="$3"
+            json=$(gh api "repos/$repo/releases/latest" 2>/dev/null)
+            url=$(printf '%s' "${json:-}" | jq -r '[.assets[] | select(.name | endswith(".dylib"))][0].browser_download_url // empty' 2>/dev/null)
+            ver=$(printf '%s' "${json:-}" | jq -r '(.name // "") + " " + (.tag_name // "")' 2>/dev/null \
+                    | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)
+            if [ -n "${url:-}" ] && curl -fL --retry 3 --retry-delay 2 --max-time 180 -o "$dest" "$url"; then
+              echo "✔ $repo → $(basename "$dest") $(wc -c < "$dest") B  版本 ${ver:-未知}"
+              echo "$repo $url" >> build/plugin-sources.txt
+              # 上游 dylib 里不一定写了版本号，记下来供打包时补进二进制。
+              [ -n "${ver:-}" ] && printf '%s\n' "$ver" > "build/$verfile.version"
+              return 0
+            fi
+            echo "::warning::$repo 取不到最新 dylib，本次不注入"
+            rm -f "$dest"
+            return 1
+          }
+
+          fetch_latest meizijiu-18/CodaTweak build/CodaTweak.dylib CodaTweak
+          fetch_latest kang12138250-byte/coda-dynamic-cover build/CodaDynamicCover.dylib CodaDynamicCover
+          echo "--- 本次取到的第三方插件 ---"
+          cat build/plugin-sources.txt || true
+          ls -l build/*.dylib || true
 
       - name: 编译歌词增强
         run: |

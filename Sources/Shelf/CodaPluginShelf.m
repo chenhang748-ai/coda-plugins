@@ -1088,6 +1088,15 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
     return @"每行结果回来就填一行；点按标有「可更新」的一项，会跳到该插件的发布页。";
 }
 
+/// 检测更新页里的版本串。没装的插件不该拼成「当前 v未安装」。
+static NSString *CodaShelfUpdateText(NSString *version, NSString *prefix) {
+    NSString *text = version.length ? version : @"未知";
+    if ([text isEqualToString:@"未安装"] || [text isEqualToString:@"未知"]) {
+        return [prefix stringByAppendingString:text];
+    }
+    return [NSString stringWithFormat:@"%@v%@", prefix, text];
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     static NSString *reuse = @"CodaShelfUpdateCell";
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse];
@@ -1100,7 +1109,8 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
     cell.accessoryView = nil;
 
     if (item.loading) {
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"当前 v%@ · 正在检测…", item.current];
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · 正在检测…",
+                                     CodaShelfUpdateText(item.current, @"当前 ")];
         cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
         UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
         [spinner startAnimating];
@@ -1111,14 +1121,17 @@ static BOOL CodaShelfVersionNewer(NSString *candidate, NSString *baseline) {
     }
 
     if (item.latest.length == 0) {
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"当前 v%@ · 联网获取失败", item.current];
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · 联网获取失败",
+                                     CodaShelfUpdateText(item.current, @"当前 ")];
         cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
         cell.accessoryType = UITableViewCellAccessoryNone;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else {
         NSString *state = item.newer ? @"可更新" : @"已最新";
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"当前 v%@ · 最新 v%@ · %@",
-                                     item.current, item.latest, state];
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@ · %@",
+                                     CodaShelfUpdateText(item.current, @"当前 "),
+                                     CodaShelfUpdateText(item.latest, @"最新 "),
+                                     state];
         cell.detailTextLabel.textColor = item.newer ? UIColor.systemRedColor : UIColor.secondaryLabelColor;
         cell.accessoryType = item.newer ? UITableViewCellAccessoryDisclosureIndicator
                                         : UITableViewCellAccessoryNone;
@@ -1504,6 +1517,27 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
     return tag;
 }
 
+/// tag 得像个版本号：至少带一个数字。
+/// 上游有人把 tag 命名成「CodaDynamicCover」这种纯字母，直接拿去显示就会变成
+/// 「最新 vCodaDynamicCover」，所以这种 tag 一律不认，退回去读 release 标题。
+static BOOL CodaShelfLooksLikeVersion(NSString *text) {
+    if (text.length == 0) return NO;
+    return [text rangeOfCharacterFromSet:[NSCharacterSet decimalDigitCharacterSet]].location != NSNotFound;
+}
+
+/// 从「CodaDynamicCover v1.0.1」这种标题里抽出 1.0.1。
+static NSString *CodaShelfVersionInText(NSString *text) {
+    if (text.length == 0) return nil;
+    NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:@"\\d+(\\.\\d+)+"
+                                                                          options:0
+                                                                            error:NULL];
+    NSTextCheckingResult *match = [regex firstMatchInString:text
+                                                   options:0
+                                                     range:NSMakeRange(0, text.length)];
+    if (!match) return nil;
+    return [text substringWithRange:match.range];
+}
+
 /// 先在网页端拿：`github.com/<repo>/releases/latest` 会 302 到 `/releases/tag/vX.Y`，
 /// 读最终 URL 就是最新版本号，不占 API 配额。失败再退到 api.github.com。
 - (void)fetchLatestVersionForRepo:(NSString *)repo completion:(void (^)(NSString *latest))completion {
@@ -1533,7 +1567,7 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
                 tag = CodaShelfTagFromTail([html substringFromIndex:NSMaxRange(inHTML)]);
             }
         }
-        if (tag.length > 0) {
+        if (CodaShelfLooksLikeVersion(tag)) {
             completion(tag);
             return;
         }
@@ -1554,8 +1588,17 @@ static NSString *CodaShelfTagFromTail(NSString *tail) {
         if (error == nil && status < 400 && data.length > 0) {
             id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
             if ([json isKindOfClass:NSDictionary.class]) {
-                id value = ((NSDictionary *)json)[@"tag_name"];
-                if ([value isKindOfClass:NSString.class]) tag = value;
+                NSDictionary *payload = (NSDictionary *)json;
+                id value = payload[@"tag_name"];
+                if ([value isKindOfClass:NSString.class] && CodaShelfLooksLikeVersion(value)) {
+                    tag = value;
+                }
+                if (tag.length == 0) {
+                    // tag 是纯字母（比如 CodaDynamicCover），版本号其实在标题里：
+                    // 「CodaDynamicCover v1.0.1」。
+                    id title = payload[@"name"];
+                    if ([title isKindOfClass:NSString.class]) tag = CodaShelfVersionInText(title);
+                }
             }
         }
         completion(tag);

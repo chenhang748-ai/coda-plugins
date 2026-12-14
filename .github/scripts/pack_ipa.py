@@ -20,6 +20,29 @@ def run(*args):
 fw = os.path.join(APP, "Frameworks")
 os.makedirs(fw, exist_ok=True)
 
+
+def stamp_version(dylib, token):
+    """上游 dylib 里没写版本号时，往文件尾部补一条 CodaVer|<token>|<版本>。
+
+    Mach-O 只按 load commands 读文件，尾部多一段数据不影响加载（本来也不签名）；
+    插件收纳就是靠这段字符串显示「当前版本」的。
+    """
+    marker = ("CodaVer|" + token + "|").encode()
+    with open(dylib, "rb") as handle:
+        if marker in handle.read():
+            print("  %s 已自带版本标记，跳过" % token)
+            return
+    verfile = os.path.join(PLUGINS, token + ".version")
+    if not os.path.exists(verfile):
+        print("  %s 没有版本记录，跳过版本标记" % token)
+        return
+    version = open(verfile, encoding="utf-8").read().strip()
+    if not version:
+        return
+    with open(dylib, "ab") as handle:
+        handle.write(b"\x00" + marker + version.encode("utf-8") + b"\x00")
+    print("  写入版本标记: CodaVer|%s|%s" % (token, version))
+
 # 某个插件这次没编出来就别把整包打废：跳过并打日志，余下的照常注入。
 def present(name):
     if os.path.exists(os.path.join(PLUGINS, name)):
@@ -35,6 +58,15 @@ for name in LOAD:
 lyrics = os.path.join(PLUGINS, "CodaLyricsEnhance.dylib")
 if os.path.exists(lyrics):
     shutil.copyfile(lyrics, os.path.join(APP, "CodaLyrics.dylib"))
+
+# 动态封面自己的 install_name 就是 @executable_path/CodaDynamicCover.dylib，
+# 所以它跟歌词一样放 App 根目录，不能塞进 Frameworks。
+dynamic_cover = os.path.join(PLUGINS, "CodaDynamicCover.dylib")
+if os.path.exists(dynamic_cover):
+    shutil.copyfile(dynamic_cover, os.path.join(APP, "CodaDynamicCover.dylib"))
+    stamp_version(os.path.join(APP, "CodaDynamicCover.dylib"), "CodaDynamicCover")
+else:
+    print("跳过缺失的插件: CodaDynamicCover.dylib")
 
 fx = os.path.join(PLUGINS, "CodaAudioFX.dylib")
 if os.path.exists(fx):
@@ -54,6 +86,9 @@ for name in LOAD:
         "@executable_path/Frameworks/" + name)
 run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe,
     "@executable_path/CodaLyrics.dylib")
+if os.path.exists(os.path.join(APP, "CodaDynamicCover.dylib")):
+    run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe,
+        "@executable_path/CodaDynamicCover.dylib")
 run(sys.executable, os.path.join(ROOT, "Scripts", "patch_plist.py"), os.path.join(APP, "Info.plist"))
 
 for dirpath, dirs, files in os.walk(APP):
@@ -78,7 +113,7 @@ if os.path.isdir(stage):
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
 
-ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v51.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v52.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(OUT):
         for fn in files:

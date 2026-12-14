@@ -17,31 +17,33 @@
 
 ## 编译
 
-上游仓库没有 Release 产物，只有 GitHub Actions 的编译条件，需要自己编：
+上游有 release，直接把 `CodaDynamicCover.dylib` 发出来，所以**不用自己编**：
 
 ```bash
-git clone --depth 1 https://github.com/kang12138250-byte/coda-dynamic-cover.git
-cd coda-dynamic-cover
-xcrun -sdk iphoneos clang -arch arm64 -shared -fobjc-arc \
-  -miphoneos-version-min=16.0 \
-  -install_name @executable_path/Frameworks/CodaDynamicCover.dylib \
-  -framework Foundation -framework UIKit -framework MediaPlayer \
-  -framework AVFoundation -framework CoreGraphics -framework CoreMedia \
-  CodaDynamicCover.m -o CodaDynamicCover.dylib
+gh api repos/kang12138250-byte/coda-dynamic-cover/releases/latest \
+  --jq '.assets[] | select(.name|endswith(".dylib")) | .browser_download_url'
 ```
 
-**注意 SDK**：源码引用 iOS 26 的类与常量，编译必须用 **iOS 26 SDK（Xcode 26）**。本仓库 CI 是 `macos-15` / Xcode 16.4 / iOS 18.5 SDK，编不出来；要么把这一步单独放到 Xcode 26 的机器（或 `macos-26` runner）上，要么本地 Xcode 26 编好再把 dylib 放进 `build/`。
+`build-app.yml` 里已经接好了，每次构建都会问一次 latest 并下载，版本号取自
+release 标题（`CodaDynamicCover v1.0.1` → 1.0.1）。
+
+真要自己编的话，源码引用 iOS 26 的 `MPMediaItemAnimatedArtwork`，必须用 Xcode 26 /
+iOS 26 SDK；仓库里另一个 workflow 用的是 `macos-15` / Xcode 16.4，编不出来。
 
 ## 注入
 
-`Scripts/inject.sh` 已经按「有就装、没有就跳过」的方式处理：
+注意它的 install_name 是 **`@executable_path/CodaDynamicCover.dylib`**（没有
+`Frameworks/`），所以要和歌词增强一样放进 **App 根目录**：
 
 ```bash
-cp build/CodaDynamicCover.dylib "$APP/Frameworks/"
-python3 Scripts/add_load_command.py "$BIN" "@executable_path/Frameworks/CodaDynamicCover.dylib"
+cp build/CodaDynamicCover.dylib "$APP/CodaDynamicCover.dylib"
+python3 Scripts/add_load_command.py "$BIN" "@executable_path/CodaDynamicCover.dylib"
 ```
 
-签名同其它 dylib，重签整包时不要漏掉。
+放进 `Frameworks/` 会加载失败。签名同其它 dylib，重签整包时不要漏掉。
+
+`.github/scripts/pack_ipa.py` 已经按根目录处理，并在上游 dylib 没写版本号时往文件尾部
+补一条 `CodaVer|DynamicCover|<版本>`，插件收纳靠它显示「当前版本」。
 
 ## 已知问题
 
