@@ -10,96 +10,419 @@ swiftc -target arm64-apple-ios16.2 -sdk /Applications/Xcode_16.4.app/Contents/De
 		/Users/runner/work/coda-plugins/coda-plugins/build/Bootstrap.o \
 		-framework UIKit -framework MediaPlayer -framework ActivityKit \
 		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
-clang: warning: using sysroot for 'MacOSX' but targeting 'iPhone' [-Wincompatible-sysroot]
-clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -fobjc-arc -O2 -Wall -dynamiclib \
-		-framework Foundation -framework UIKit -framework CoreGraphics -framework QuartzCore \
-		-framework AVFoundation -framework AVFAudio -framework MediaPlayer \
-		-install_name @rpath/CodaPluginShelf.dylib \
-		-o /Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginShelf.dylib Sources/Shelf/CodaPluginShelf.m
-Sources/Shelf/CodaPluginShelf.m:94:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-   94 |     for (UIWindow *window in app.windows) {
-      |                                  ^
-/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
-  109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
-      |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:97:16: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-   97 |     return app.windows.firstObject;
-      |                ^
-/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
-  109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
-      |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:184:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-  184 |     for (UIWindow *window in app.windows) {
-      |                                  ^
-/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
-  109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
-      |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:989:21: error: call to undeclared function 'CodaShelfVersionIsUnknown'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
-  989 |         row.title = CodaShelfVersionIsUnknown(meta.version)
-      |                     ^
-Sources/Shelf/CodaPluginShelf.m:1248:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
- 1248 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, __unused NSError *error) {
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1249 |         NSString *tag = nil;
-      |         ~~~~~~~~~~~~~~~~~~~~
- 1250 |         NSString *path = response.URL.path ?: @"";
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1251 |         NSRange marker = [path rangeOfString:@"/releases/tag/"];
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1252 |         if (marker.location != NSNotFound) {
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1253 |             tag = CodaShelfTagFromTail([path substringFromIndex:NSMaxRange(marker)]);
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1254 |         }
-      |         ~
- 1255 |         if (tag.length == 0 && data.length > 0) {
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1256 |             NSString *html = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1257 |             NSRange inHTML = [html rangeOfString:@"/releases/tag/"];
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1258 |             if (inHTML.location != NSNotFound) {
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1259 |                 tag = CodaShelfTagFromTail([html substringFromIndex:NSMaxRange(inHTML)]);
-      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1260 |             }
-      |             ~
- 1261 |         }
-      |         ~
- 1262 |         if (tag.length > 0) {
-      |         ~~~~~~~~~~~~~~~~~~~~~
- 1263 |             completion(tag);
-      |             ~~~~~~~~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:1277:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
- 1277 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1278 |         NSString *tag = nil;
-      |         ~~~~~~~~~~~~~~~~~~~~
- 1279 |         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1280 |         if (error == nil && status < 400 && data.length > 0) {
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1281 |             id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1282 |             if ([json isKindOfClass:NSDictionary.class]) {
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1283 |                 id value = ((NSDictionary *)json)[@"tag_name"];
-      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1284 |                 if ([value isKindOfClass:NSString.class]) tag = value;
-      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1285 |             }
-      |             ~
- 1286 |         }
-      |         ~
- 1287 |         completion(tag);
-      |         ~~~~~~~~~~~~~~~~
- 1288 |     }].resume;
-      |     ~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:1475:13: error: static declaration of 'CodaShelfVersionIsUnknown' follows non-static declaration
- 1475 | static BOOL CodaShelfVersionIsUnknown(NSString *version) {
-      |             ^
-Sources/Shelf/CodaPluginShelf.m:989:21: note: previous implicit declaration is here
-  989 |         row.title = CodaShelfVersionIsUnknown(meta.version)
-      |                     ^
-5 warnings and 2 errors generated.
-make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaPluginShelf.dylib] Error 1
+Sources/LiveActivity/CodaLiveActivity.swift:14:27: error: cannot find type 'Activity' in scope
+ 12 |     static let shared = CodaLiveActivityController()
+ 13 | 
+ 14 |     private var activity: Activity<CodaPluginsActivityAttributesV2>?
+    |                           `- error: cannot find type 'Activity' in scope
+ 15 |     private var timer: Timer?
+ 16 |     private var lastTitle = ""
+
+Sources/LiveActivity/CodaLiveActivity.swift:15:24: error: cannot find type 'Timer' in scope
+ 13 | 
+ 14 |     private var activity: Activity<CodaPluginsActivityAttributesV2>?
+ 15 |     private var timer: Timer?
+    |                        `- error: cannot find type 'Timer' in scope
+ 16 |     private var lastTitle = ""
+ 17 |     private var lastSubtitle = ""
+
+Sources/LiveActivity/CodaLiveActivity.swift:28:22: error: cannot find 'NotificationCenter' in scope
+ 26 | 
+ 27 |     nonisolated static func registerObservers() {
+ 28 |         let center = NotificationCenter.default
+    |                      `- error: cannot find 'NotificationCenter' in scope
+ 29 |         let handler: @Sendable (Notification) -> Void = { _ in
+ 30 |             Task { @MainActor in
+
+Sources/LiveActivity/CodaLiveActivity.swift:29:33: error: cannot find type 'Notification' in scope
+ 27 |     nonisolated static func registerObservers() {
+ 28 |         let center = NotificationCenter.default
+ 29 |         let handler: @Sendable (Notification) -> Void = { _ in
+    |                                 `- error: cannot find type 'Notification' in scope
+ 30 |             Task { @MainActor in
+ 31 |                 CodaLiveActivityController.shared.startIfNeeded()
+
+Sources/LiveActivity/CodaLiveActivity.swift:34:37: error: cannot find 'UIApplication' in scope
+ 32 |             }
+ 33 |         }
+ 34 |         center.addObserver(forName: UIApplication.didFinishLaunchingNotification,
+    |                                     `- error: cannot find 'UIApplication' in scope
+ 35 |                            object: nil, queue: .main, using: handler)
+ 36 |         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+
+Sources/LiveActivity/CodaLiveActivity.swift:35:36: error: 'nil' requires a contextual type
+ 33 |         }
+ 34 |         center.addObserver(forName: UIApplication.didFinishLaunchingNotification,
+ 35 |                            object: nil, queue: .main, using: handler)
+    |                                    `- error: 'nil' requires a contextual type
+ 36 |         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+ 37 |                            object: nil, queue: .main, using: handler)
+
+Sources/LiveActivity/CodaLiveActivity.swift:35:49: error: cannot infer contextual base in reference to member 'main'
+ 33 |         }
+ 34 |         center.addObserver(forName: UIApplication.didFinishLaunchingNotification,
+ 35 |                            object: nil, queue: .main, using: handler)
+    |                                                 `- error: cannot infer contextual base in reference to member 'main'
+ 36 |         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+ 37 |                            object: nil, queue: .main, using: handler)
+
+Sources/LiveActivity/CodaLiveActivity.swift:36:37: error: cannot find 'UIApplication' in scope
+ 34 |         center.addObserver(forName: UIApplication.didFinishLaunchingNotification,
+ 35 |                            object: nil, queue: .main, using: handler)
+ 36 |         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+    |                                     `- error: cannot find 'UIApplication' in scope
+ 37 |                            object: nil, queue: .main, using: handler)
+ 38 |     }
+
+Sources/LiveActivity/CodaLiveActivity.swift:37:36: error: 'nil' requires a contextual type
+ 35 |                            object: nil, queue: .main, using: handler)
+ 36 |         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+ 37 |                            object: nil, queue: .main, using: handler)
+    |                                    `- error: 'nil' requires a contextual type
+ 38 |     }
+ 39 | 
+
+Sources/LiveActivity/CodaLiveActivity.swift:37:49: error: cannot infer contextual base in reference to member 'main'
+ 35 |                            object: nil, queue: .main, using: handler)
+ 36 |         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+ 37 |                            object: nil, queue: .main, using: handler)
+    |                                                 `- error: cannot infer contextual base in reference to member 'main'
+ 38 |     }
+ 39 | 
+
+Sources/LiveActivity/CodaLiveActivity.swift:44:15: error: cannot find 'ActivityAuthorizationInfo' in scope
+ 42 |         started = true
+ 43 |         guard CodaLiveActivityConfig.enabled else { return }
+ 44 |         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+    |               `- error: cannot find 'ActivityAuthorizationInfo' in scope
+ 45 |             NSLog("[CodaPlugins/LiveActivity] 系统未开启实时活动")
+ 46 |             return
+
+Sources/LiveActivity/CodaLiveActivity.swift:45:13: error: cannot find 'NSLog' in scope
+ 43 |         guard CodaLiveActivityConfig.enabled else { return }
+ 44 |         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+ 45 |             NSLog("[CodaPlugins/LiveActivity] 系统未开启实时活动")
+    |             `- error: cannot find 'NSLog' in scope
+ 46 |             return
+ 47 |         }
+
+Sources/LiveActivity/CodaLiveActivity.swift:49:17: error: cannot find 'Timer' in scope
+ 47 |         }
+ 48 |         timer?.invalidate()
+ 49 |         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+    |                 `- error: cannot find 'Timer' in scope
+ 50 |             Task { @MainActor in
+ 51 |                 CodaLiveActivityController.shared.tick()
+
+Sources/LiveActivity/CodaLiveActivity.swift:55:13: error: cannot find 'RunLoop' in scope
+ 53 |         }
+ 54 |         if let timer {
+ 55 |             RunLoop.main.add(timer, forMode: .common)
+    |             `- error: cannot find 'RunLoop' in scope
+ 56 |         }
+ 57 |         tick()
+
+Sources/LiveActivity/CodaLiveActivity.swift:55:47: error: cannot infer contextual base in reference to member 'common'
+ 53 |         }
+ 54 |         if let timer {
+ 55 |             RunLoop.main.add(timer, forMode: .common)
+    |                                               `- error: cannot infer contextual base in reference to member 'common'
+ 56 |         }
+ 57 |         tick()
+
+Sources/LiveActivity/CodaLiveActivity.swift:58:9: error: cannot find 'NSLog' in scope
+ 56 |         }
+ 57 |         tick()
+ 58 |         NSLog("[CodaPlugins/LiveActivity] 已启动 %@", codaLiveVersionMark)
+    |         `- error: cannot find 'NSLog' in scope
+ 59 |     }
+ 60 | 
+
+Sources/LiveActivity/CodaLiveActivity.swift:68:20: error: cannot find 'MPNowPlayingInfoCenter' in scope
+ 66 |             return
+ 67 |         }
+ 68 |         let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+    |                    `- error: cannot find 'MPNowPlayingInfoCenter' in scope
+ 69 |         let rawTitle = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
+ 70 |         let rawSubtitle = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
+
+Sources/LiveActivity/CodaLiveActivity.swift:69:31: error: cannot find 'MPMediaItemPropertyTitle' in scope
+ 67 |         }
+ 68 |         let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+ 69 |         let rawTitle = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
+    |                               `- error: cannot find 'MPMediaItemPropertyTitle' in scope
+ 70 |         let rawSubtitle = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
+ 71 |         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+
+Sources/LiveActivity/CodaLiveActivity.swift:69:69: error: type of expression is ambiguous without a type annotation
+ 67 |         }
+ 68 |         let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+ 69 |         let rawTitle = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
+    |                                                                     `- error: type of expression is ambiguous without a type annotation
+ 70 |         let rawSubtitle = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
+ 71 |         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+
+Sources/LiveActivity/CodaLiveActivity.swift:70:34: error: cannot find 'MPMediaItemPropertyArtist' in scope
+ 68 |         let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+ 69 |         let rawTitle = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
+ 70 |         let rawSubtitle = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
+    |                                  `- error: cannot find 'MPMediaItemPropertyArtist' in scope
+ 71 |         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+ 72 |         let subtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+
+Sources/LiveActivity/CodaLiveActivity.swift:70:73: error: type of expression is ambiguous without a type annotation
+ 68 |         let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+ 69 |         let rawTitle = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
+ 70 |         let rawSubtitle = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
+    |                                                                         `- error: type of expression is ambiguous without a type annotation
+ 71 |         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+ 72 |         let subtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+
+Sources/LiveActivity/CodaLiveActivity.swift:71:54: error: cannot infer contextual base in reference to member 'whitespacesAndNewlines'
+ 69 |         let rawTitle = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
+ 70 |         let rawSubtitle = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
+ 71 |         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    |                                                      `- error: cannot infer contextual base in reference to member 'whitespacesAndNewlines'
+ 72 |         let subtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+ 73 |         let rate = (info?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber)?.doubleValue ?? 0
+
+Sources/LiveActivity/CodaLiveActivity.swift:72:60: error: cannot infer contextual base in reference to member 'whitespacesAndNewlines'
+ 70 |         let rawSubtitle = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
+ 71 |         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+ 72 |         let subtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    |                                                            `- error: cannot infer contextual base in reference to member 'whitespacesAndNewlines'
+ 73 |         let rate = (info?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber)?.doubleValue ?? 0
+ 74 |         let playing = rate > 0.01
+
+Sources/LiveActivity/CodaLiveActivity.swift:73:27: error: cannot find 'MPNowPlayingInfoPropertyPlaybackRate' in scope
+ 71 |         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+ 72 |         let subtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+ 73 |         let rate = (info?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber)?.doubleValue ?? 0
+    |                           `- error: cannot find 'MPNowPlayingInfoPropertyPlaybackRate' in scope
+ 74 |         let playing = rate > 0.01
+ 75 | 
+
+Sources/LiveActivity/CodaLiveActivity.swift:73:69: error: cannot find type 'NSNumber' in scope
+ 71 |         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+ 72 |         let subtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+ 73 |         let rate = (info?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber)?.doubleValue ?? 0
+    |                                                                     `- error: cannot find type 'NSNumber' in scope
+ 74 |         let playing = rate > 0.01
+ 75 | 
+
+Sources/LiveActivity/CodaLiveActivity.swift:73:92: error: type of expression is ambiguous without a type annotation
+ 71 |         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+ 72 |         let subtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+ 73 |         let rate = (info?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber)?.doubleValue ?? 0
+    |                                                                                            `- error: type of expression is ambiguous without a type annotation
+ 74 |         let playing = rate > 0.01
+ 75 | 
+
+Sources/LiveActivity/CodaLiveActivity.swift:98:35: error: cannot find 'MPMediaItemPropertyArtwork' in scope
+ 96 |     /// 把 now-playing 的封面压成 64×64 JPEG，再 base64 传给卡片；太大就放弃。
+ 97 |     private static func artworkBase64(from info: [String: Any]?) -> String? {
+ 98 |         guard let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork else { return nil }
+    |                                   `- error: cannot find 'MPMediaItemPropertyArtwork' in scope
+ 99 |         let image = artwork.image(at: CGSize(width: 64, height: 64))
+100 |         guard let data = image.jpegData(compressionQuality: 0.6), data.count <= 12_000 else { return nil }
+
+Sources/LiveActivity/CodaLiveActivity.swift:98:67: error: cannot find type 'MPMediaItemArtwork' in scope
+ 96 |     /// 把 now-playing 的封面压成 64×64 JPEG，再 base64 传给卡片；太大就放弃。
+ 97 |     private static func artworkBase64(from info: [String: Any]?) -> String? {
+ 98 |         guard let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork else { return nil }
+    |                                                                   `- error: cannot find type 'MPMediaItemArtwork' in scope
+ 99 |         let image = artwork.image(at: CGSize(width: 64, height: 64))
+100 |         guard let data = image.jpegData(compressionQuality: 0.6), data.count <= 12_000 else { return nil }
+
+Sources/LiveActivity/CodaLiveActivity.swift:99:39: error: cannot find 'CGSize' in scope
+ 97 |     private static func artworkBase64(from info: [String: Any]?) -> String? {
+ 98 |         guard let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork else { return nil }
+ 99 |         let image = artwork.image(at: CGSize(width: 64, height: 64))
+    |                                       `- error: cannot find 'CGSize' in scope
+100 |         guard let data = image.jpegData(compressionQuality: 0.6), data.count <= 12_000 else { return nil }
+101 |         return data.base64EncodedString()
+
+Sources/LiveActivity/CodaLiveActivity.swift:106:23: error: cannot find 'ActivityContent' in scope
+104 |     private func request(title: String, subtitle: String, playing: Bool) {
+105 |         let attributes = CodaPluginsActivityAttributesV2(appName: "Coda")
+106 |         let content = ActivityContent(
+    |                       `- error: cannot find 'ActivityContent' in scope
+107 |             state: CodaPluginsActivityAttributesV2.ContentState(
+108 |                 title: title,
+
+Sources/LiveActivity/CodaLiveActivity.swift:113:24: error: 'nil' requires a contextual type
+111 |                 artworkBase64: lastArtworkBase64
+112 |             ),
+113 |             staleDate: nil
+    |                        `- error: 'nil' requires a contextual type
+114 |         )
+115 |         do {
+
+Sources/LiveActivity/CodaLiveActivity.swift:116:28: error: cannot find 'Activity' in scope
+114 |         )
+115 |         do {
+116 |             activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
+    |                            `- error: cannot find 'Activity' in scope
+117 |             lastTitle = title
+118 |             lastSubtitle = subtitle
+
+Sources/LiveActivity/CodaLiveActivity.swift:116:97: error: 'nil' requires a contextual type
+114 |         )
+115 |         do {
+116 |             activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
+    |                                                                                                 `- error: 'nil' requires a contextual type
+117 |             lastTitle = title
+118 |             lastSubtitle = subtitle
+
+Sources/LiveActivity/CodaLiveActivity.swift:120:13: error: cannot find 'NSLog' in scope
+118 |             lastSubtitle = subtitle
+119 |             lastPlaying = playing
+120 |             NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@", title)
+    |             `- error: cannot find 'NSLog' in scope
+121 |         } catch {
+122 |             activity = nil
+
+Sources/LiveActivity/CodaLiveActivity.swift:123:13: error: cannot find 'NSLog' in scope
+121 |         } catch {
+122 |             activity = nil
+123 |             NSLog("[CodaPlugins/LiveActivity] 创建失败：%@", error.localizedDescription)
+    |             `- error: cannot find 'NSLog' in scope
+124 |         }
+125 |     }
+
+Sources/LiveActivity/CodaLiveActivity.swift:121:11: warning: 'catch' block is unreachable because no errors are thrown in 'do' block
+119 |             lastPlaying = playing
+120 |             NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@", title)
+121 |         } catch {
+    |           `- warning: 'catch' block is unreachable because no errors are thrown in 'do' block
+122 |             activity = nil
+123 |             NSLog("[CodaPlugins/LiveActivity] 创建失败：%@", error.localizedDescription)
+
+Sources/LiveActivity/CodaLiveActivity.swift:132:23: error: cannot find 'ActivityContent' in scope
+130 |         lastSubtitle = subtitle
+131 |         lastPlaying = playing
+132 |         let content = ActivityContent(
+    |                       `- error: cannot find 'ActivityContent' in scope
+133 |             state: CodaPluginsActivityAttributesV2.ContentState(
+134 |                 title: title,
+
+Sources/LiveActivity/CodaLiveActivity.swift:139:24: error: 'nil' requires a contextual type
+137 |                 artworkBase64: lastArtworkBase64
+138 |             ),
+139 |             staleDate: nil
+    |                        `- error: 'nil' requires a contextual type
+140 |         )
+141 |         Task {
+
+Sources/LiveActivity/CodaLiveActivity.swift:147:35: error: cannot find 'Activity' in scope
+145 | 
+146 |     private func end() {
+147 |         guard activity != nil || !Activity<CodaPluginsActivityAttributesV2>.activities.isEmpty else { return }
+    |                                   `- error: cannot find 'Activity' in scope
+148 |         lastTitle = ""
+149 |         lastSubtitle = ""
+
+Sources/LiveActivity/CodaLiveActivity.swift:153:39: error: 'nil' requires a contextual type
+151 |         if let activity {
+152 |             self.activity = nil
+153 |             Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    |                                       `- error: 'nil' requires a contextual type
+154 |         }
+155 |         for leftover in Activity<CodaPluginsActivityAttributesV2>.activities {
+
+Sources/LiveActivity/CodaLiveActivity.swift:153:62: error: cannot infer contextual base in reference to member 'immediate'
+151 |         if let activity {
+152 |             self.activity = nil
+153 |             Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    |                                                              `- error: cannot infer contextual base in reference to member 'immediate'
+154 |         }
+155 |         for leftover in Activity<CodaPluginsActivityAttributesV2>.activities {
+
+Sources/LiveActivity/CodaLiveActivity.swift:155:25: error: cannot find 'Activity' in scope
+153 |             Task { await activity.end(nil, dismissalPolicy: .immediate) }
+154 |         }
+155 |         for leftover in Activity<CodaPluginsActivityAttributesV2>.activities {
+    |                         `- error: cannot find 'Activity' in scope
+156 |             Task { await leftover.end(nil, dismissalPolicy: .immediate) }
+157 |         }
+
+Sources/LiveActivity/CodaLiveActivity.swift:164:31: error: cannot find 'FileManager' in scope
+162 | enum CodaLiveActivityConfig {
+163 |     static var enabled: Bool {
+164 |         guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+    |                               `- error: cannot find 'FileManager' in scope
+165 |             return true
+166 |         }
+
+Sources/LiveActivity/CodaLiveActivity.swift:164:62: error: cannot infer contextual base in reference to member 'documentDirectory'
+162 | enum CodaLiveActivityConfig {
+163 |     static var enabled: Bool {
+164 |         guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+    |                                                              `- error: cannot infer contextual base in reference to member 'documentDirectory'
+165 |             return true
+166 |         }
+
+Sources/LiveActivity/CodaLiveActivity.swift:164:86: error: cannot infer contextual base in reference to member 'userDomainMask'
+162 | enum CodaLiveActivityConfig {
+163 |     static var enabled: Bool {
+164 |         guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+    |                                                                                      `- error: cannot infer contextual base in reference to member 'userDomainMask'
+165 |             return true
+166 |         }
+
+Sources/LiveActivity/CodaLiveActivity.swift:168:31: error: cannot find 'Data' in scope
+166 |         }
+167 |         let path = documents.appendingPathComponent("CodaPlugins.plist")
+168 |         guard let data = try? Data(contentsOf: path),
+    |                               `- error: cannot find 'Data' in scope
+169 |               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+170 |               let dict = plist as? [String: Any] else {
+
+Sources/LiveActivity/CodaLiveActivity.swift:169:32: error: cannot find 'PropertyListSerialization' in scope
+167 |         let path = documents.appendingPathComponent("CodaPlugins.plist")
+168 |         guard let data = try? Data(contentsOf: path),
+169 |               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+    |                                `- error: cannot find 'PropertyListSerialization' in scope
+170 |               let dict = plist as? [String: Any] else {
+171 |             return true
+
+Sources/LiveActivity/CodaLiveActivity.swift:169:104: error: 'nil' requires a contextual type
+167 |         let path = documents.appendingPathComponent("CodaPlugins.plist")
+168 |         guard let data = try? Data(contentsOf: path),
+169 |               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+    |                                                                                                        `- error: 'nil' requires a contextual type
+170 |               let dict = plist as? [String: Any] else {
+171 |             return true
+
+Sources/LiveActivity/CodaLiveActivity.swift:174:37: error: cannot find type 'NSNumber' in scope
+172 |         }
+173 |         if let off = dict["LiveActivityDisabled"] {
+174 |             if let number = off as? NSNumber, number.boolValue { return false }
+    |                                     `- error: cannot find type 'NSNumber' in scope
+175 |             if let string = off as? String, (string as NSString).boolValue { return false }
+176 |         }
+
+Sources/LiveActivity/CodaLiveActivity.swift:175:56: error: cannot find type 'NSString' in scope
+173 |         if let off = dict["LiveActivityDisabled"] {
+174 |             if let number = off as? NSNumber, number.boolValue { return false }
+175 |             if let string = off as? String, (string as NSString).boolValue { return false }
+    |                                                        `- error: cannot find type 'NSString' in scope
+176 |         }
+177 |         guard let value = dict["LiveActivityEnabled"] else { return true }
+
+Sources/LiveActivity/CodaLiveActivity.swift:178:35: error: cannot find type 'NSNumber' in scope
+176 |         }
+177 |         guard let value = dict["LiveActivityEnabled"] else { return true }
+178 |         if let number = value as? NSNumber { return number.boolValue }
+    |                                   `- error: cannot find type 'NSNumber' in scope
+179 |         if let string = value as? String { return (string as NSString).boolValue }
+180 |         return true
+
+Sources/LiveActivity/CodaLiveActivity.swift:179:62: error: cannot find type 'NSString' in scope
+177 |         guard let value = dict["LiveActivityEnabled"] else { return true }
+178 |         if let number = value as? NSNumber { return number.boolValue }
+179 |         if let string = value as? String { return (string as NSString).boolValue }
+    |                                                              `- error: cannot find type 'NSString' in scope
+180 |         return true
+181 |     }
+make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaLiveActivity.dylib] Error 1
