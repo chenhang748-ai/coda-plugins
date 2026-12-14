@@ -38,12 +38,8 @@ struct CodaPlayLikedIntent: AudioPlaybackIntent {
     static let description = IntentDescription("把「我喜欢的音乐」整张列表放进 Coda 播放")
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        do {
-            try await CodaIntentBridge.playLikedSongs()
-            return .result(dialog: "正在播放我喜欢的音乐")
-        } catch {
-            return .result(dialog: IntentDialog(error.localizedDescription))
-        }
+        try await CodaIntentBridge.playLikedSongs()
+        return .result(dialog: "正在播放我喜欢的音乐")
     }
 }
 
@@ -52,12 +48,8 @@ struct CodaPlayDailyIntent: AudioPlaybackIntent {
     static let description = IntentDescription("取今天的每日推荐并在 Coda 里播放")
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        do {
-            try await CodaIntentBridge.playDailySongs()
-            return .result(dialog: "正在播放每日推荐")
-        } catch {
-            return .result(dialog: IntentDialog(error.localizedDescription))
-        }
+        try await CodaIntentBridge.playDailySongs()
+        return .result(dialog: "正在播放每日推荐")
     }
 }
 
