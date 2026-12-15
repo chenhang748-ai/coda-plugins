@@ -44,15 +44,18 @@ struct CodaPluginsLiveActivityWidget: Widget {
                         .font(.body)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if let url = codaOpenURL {
-                        Link(destination: url) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "arrow.up.forward.app")
-                                    .font(.caption2)
-                                Text("打开 Coda")
-                                    .font(.caption)
+                    VStack(spacing: 6) {
+                        PlaybackProgress(state: context.state)
+                        if let url = codaOpenURL {
+                            Link(destination: url) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "arrow.up.forward.app")
+                                        .font(.caption2)
+                                    Text("打开 Coda")
+                                        .font(.caption)
+                                }
+                                .frame(maxWidth: .infinity)
                             }
-                            .frame(maxWidth: .infinity)
                         }
                     }
                 }
@@ -95,24 +98,50 @@ struct CircleArtwork: View {
     }
 }
 
+/// 进度条：播放中交给系统自己走（不在宿主里每秒 update，省电也不被限流），
+/// 暂停时按上次的播放位置画一条静态的。
+struct PlaybackProgress: View {
+    let state: CodaPluginsActivityAttributesV2.ContentState
+
+    var body: some View {
+        if state.duration > 0.5 {
+            let start = state.timestamp.addingTimeInterval(-state.elapsed)
+            let end = start.addingTimeInterval(state.duration)
+            Group {
+                if state.isPlaying {
+                    ProgressView(timerInterval: start...end, countsDown: false)
+                } else {
+                    ProgressView(value: min(max(state.elapsed, 0), state.duration),
+                                 total: state.duration)
+                }
+            }
+            .progressViewStyle(.linear)
+            .tint(.primary)
+        }
+    }
+}
+
 private struct LockScreenCard: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
 
     var body: some View {
-        HStack(spacing: 12) {
-            CircleArtwork(base64: state.artworkBase64, size: 56)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(state.title)
-                    .font(.headline)
-                    .lineLimit(1)
-                Text(state.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                CircleArtwork(base64: state.artworkBase64, size: 56)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(state.title)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text(state.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
+                    .font(.body)
             }
-            Spacer(minLength: 8)
-            Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
-                .font(.body)
+            PlaybackProgress(state: state)
         }
         .padding(16)
     }
