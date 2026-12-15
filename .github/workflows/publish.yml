@@ -1,7 +1,8 @@
 name: publish
 
-# 把已经做好的两个包重新整理成 v2.xx 正式发布：
-# 不再重新下载官方 0.1.8，因为豆包 CDN 的临时链接会过期。
+# 把已经做好的成品整理成 v2.xx 正式发布（不重新编译、不再下载官方 ipa）。
+# 0.1.7 用 build-latest 里的新包；0.1.8 用 v2.49 里那份，
+# 但把 Frameworks 里的 CodaPluginShelf 换成新版本，两边收纳版本保持一致。
 on:
   workflow_dispatch:
   push:
@@ -14,36 +15,41 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
-      - name: 下载已有成品（0.1.7 v56 与 0.1.8 build 109）
+      - name: 下载已有成品
         run: |
           set -euo pipefail
           curl -4 -L --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/017.ipa" \
-            "https://github.com/lanrenwanji/coda-plugins/releases/download/plugins-0.1.8beta1/Coda-0.1.7-Shortcuts-v56.ipa"
-          curl -4 -L --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/018.ipa" \
-            "https://github.com/lanrenwanji/coda-plugins/releases/download/plugins-0.1.8beta1/Coda-0.1.8-beta1-Plugins.ipa"
+            "https://github.com/lanrenwanji/coda-plugins/releases/download/build-latest/Coda-0.1.7-Shortcuts-v57.ipa"
+          curl -4 -L --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/018-src.ipa" \
+            "https://github.com/lanrenwanji/coda-plugins/releases/download/v2.49/Coda-0.1.8-beta1-Plugins-v49.ipa"
           ls -l "$RUNNER_TEMP"/*.ipa
           test -s "$RUNNER_TEMP/017.ipa"
-          test -s "$RUNNER_TEMP/018.ipa"
+          test -s "$RUNNER_TEMP/018-src.ipa"
 
-      - name: 解包并校验
+      - name: 解包、换收纳、重打包 0.1.8
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
           rm -rf v017 v018 && mkdir v017 v018
           (cd v017 && unzip -q ../017.ipa)
-          (cd v018 && unzip -q ../018.ipa)
+          (cd v018 && unzip -q ../018-src.ipa)
           A7="$RUNNER_TEMP/v017/Payload/CodaIOS.app"
           A8="$RUNNER_TEMP/v018/Payload/Coda.app"
-          for n in CodaPluginShelf CodaAutoPlay CodaArtRound CodaLiveActivity CodaTweak; do
+          for n in CodaAutoPlay CodaArtRound CodaLiveActivity CodaTweak; do
             test -f "$A7/Frameworks/$n.dylib"
             test -f "$A8/Frameworks/$n.dylib"
           done
           test -f "$A7/Metadata.appintents/extract.actionsdata"
-          strings -a "$A7/Frameworks/CodaPluginShelf.dylib" | grep -q 'CodaVer|Shelf|2.49'
+          SHELF="$A7/Frameworks/CodaPluginShelf.dylib"
+          strings -a "$SHELF" | grep -q 'CodaVer|Shelf|2.50'
+          strings -a "$SHELF" | grep -q 'CodaPluginInfo|'
+          cp "$SHELF" "$A8/Frameworks/CodaPluginShelf.dylib"
+          strings -a "$A8/Frameworks/CodaPluginShelf.dylib" | grep -q 'CodaVer|Shelf|2.50'
+          (cd v018 && zip -qr "$RUNNER_TEMP/018.ipa" Payload)
           python3 -c "import plistlib;d=plistlib.load(open('$A7/Info.plist','rb'));print('0.1.7',d['CFBundleShortVersionString'],d['CFBundleVersion'])"
           python3 -c "import plistlib;d=plistlib.load(open('$A8/Info.plist','rb'));print('0.1.8',d['CFBundleShortVersionString'],d['CFBundleVersion'])"
 
@@ -59,14 +65,14 @@ jobs:
           cp "$A8/Frameworks/CodaLiveActivity.dylib" "$OUT/CodaLiveActivity-v1.1.dylib"
           cp "$A8/Frameworks/CodaTweak.dylib"        "$OUT/CodaTweak-v1.33.dylib"
           cp "$A8/CodaLyrics.dylib"                  "$OUT/CodaLyrics-v1.76.dylib"
-          cp "$A8/Frameworks/CodaPluginShelf.dylib"  "$OUT/CodaPluginShelf-v2.49.dylib"
+          cp "$A8/Frameworks/CodaPluginShelf.dylib"  "$OUT/CodaPluginShelf-v2.50.dylib"
           (cd "$A8/PlugIns" && zip -qr "$OUT/CodaPluginsLiveActivity.appex.zip" CodaPluginsLiveActivity.appex)
           (cd "$A7" && zip -qr "$OUT/Metadata.appintents.zip" Metadata.appintents)
-          cp "$RUNNER_TEMP/017.ipa" "$RUNNER_TEMP/Coda-0.1.7-Plugins-v49.ipa"
-          cp "$RUNNER_TEMP/018.ipa" "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins-v49.ipa"
+          cp "$RUNNER_TEMP/017.ipa" "$RUNNER_TEMP/Coda-0.1.7-Plugins-v50.ipa"
+          cp "$RUNNER_TEMP/018.ipa" "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins-v50.ipa"
           ls -l "$OUT" "$RUNNER_TEMP"/*.ipa
 
-      - name: 发布 v2.49
+      - name: 发布 v2.50
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -74,15 +80,24 @@ jobs:
           {
             echo "### 底包"
             echo ""
-            echo "0.1.7 那个包用官方 v0.1.7 正式版源码编译（build 108），六条快捷指令齐全；0.1.8 只有官方发的 ipa、没有源码，所以在官方包上做二进制注入（build 109）。0.1.8 的界面保持官方原样，底栏封面仍是圆角矩形。"
+            echo "0.1.7 用官方 v0.1.7 源码编译（build 110），六条快捷指令齐全。0.1.8 只有官方发的 ipa、没有源码，所以在官方包上做二进制注入（build 109），界面保持官方原样，底栏封面仍是圆角矩形。"
             echo ""
             echo "### 插件"
             echo ""
-            echo "- 插件收纳 v2.49：检测更新里的「插件收纳」一行固定显示「随整包发布」，不再把仓库 tag 当版本号；收纳清单已去掉动态封面"
+            echo "- 插件收纳 v2.50：会扫描 Frameworks 目录，清单之外自己塞进去的 dylib 也会列出来（名称和版本优先读 dylib 里的 CodaPluginInfo| 元数据，没有就用文件名）"
+            echo "- 插件收纳 v2.50：带版本号的文件名也认（CodaTweak-v1.33.dylib、CodaLyrics_1.76.dylib 不再显示 v1.0）"
             echo "- 车机播放 v1.0、灵动岛实时活动 v1.1，版本标识各自独立"
             echo "- 圆形封面 v1.0：只把系统绘制的正在播放封面（灵动岛、锁屏、控制中心）裁成正圆"
             echo "- CodaTweak v1.33、歌词增强 v1.76"
             echo "- 不注入：动态封面、自动切歌、音效增强"
+            echo ""
+            echo "### 插件元数据（可选）"
+            echo ""
+            echo "给自己打包的 dylib 里写一段 ASCII 就能被收纳正确识别，三个键都可省："
+            echo ""
+            echo "\`CodaPluginInfo|name=显示名|version=1.33|repo=owner/repo\`"
+            echo ""
+            echo "没有这段就退回文件名解析：名称取文件名去掉版本尾巴，版本取文件名里的数字（CodaTweak-v1.33 → CodaTweak 1.33）。"
             echo ""
             echo "### 快捷指令"
             echo ""
@@ -98,12 +113,11 @@ jobs:
             echo ""
             echo "IPA 都未签名，用侧载工具重签后安装；dylib 和 appex 供单独替换。"
           } > "$RUNNER_TEMP/notes.md"
-          gh release delete v2.49 -y --cleanup-tag || true
-          gh release create v2.49 \
-            "$RUNNER_TEMP/Coda-0.1.7-Plugins-v49.ipa" \
-            "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins-v49.ipa" \
+          gh release delete v2.50 -y --cleanup-tag || true
+          gh release create v2.50 \
+            "$RUNNER_TEMP/Coda-0.1.7-Plugins-v50.ipa" \
+            "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins-v50.ipa" \
             "$RUNNER_TEMP"/assets/* \
-            --title "Coda 插件合集 v2.49" \
+            --title "Coda 插件合集 v2.50" \
             --notes-file "$RUNNER_TEMP/notes.md"
-          # 正式版建好后，把包名式的那两个入口清掉，免得抢 Latest。
           gh release delete plugins-0.1.8beta1 -y --cleanup-tag || true
