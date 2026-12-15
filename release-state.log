@@ -1,0 +1,41 @@
+Tue Dec 15 13:28:41 UTC 2026
+=== 当前 ===
+自动预览构建	Pre-release	build-latest	2026-12-15T12:53:23Z
+Coda 插件合集 v2.49	Latest	v2.49	2026-12-15T11:57:33Z
+Coda 插件合集 v2.46		v2.46	2026-12-14T04:39:13Z
+Coda 插件合集 v2.45		v2.45	2026-12-14T00:26:41Z
+Coda 插件合集 v2.44		v2.44	2026-12-14T00:11:18Z
+Coda 插件合集 v2.43		v2.43	2026-12-14T00:02:04Z
+Coda 插件合集 v2.42		v2.42	2026-12-13T23:49:12Z
+Coda 插件合集 v2.21		v2.21	2026-12-13T13:42:37Z
+Coda 插件合集 v2.17		v2.17	2026-12-13T13:19:25Z
+Coda 插件合集 v2.16		v2.16	2026-12-13T13:10:05Z
+=== v2.49 改预发布 ===
+{
+  "message": "Not Found",
+  "documentation_url": "https://docs.github.com/rest",
+  "status": "404"
+}gh: Not Found (HTTP 404)
+=== v2.50 改预发布 ===
+{
+  "message": "Not Found",
+  "documentation_url": "https://docs.github.com/rest",
+  "status": "404"
+}gh: Not Found (HTTP 404)
+=== v2.46 改正式 ===
+{
+  "message": "Not Found",
+  "documentation_url": "https://docs.github.com/rest",
+  "status": "404"
+}gh: Not Found (HTTP 404)
+=== 改完 ===
+自动预览构建	Pre-release	build-latest	2026-12-15T12:53:23Z
+Coda 插件合集 v2.49	Latest	v2.49	2026-12-15T11:57:33Z
+Coda 插件合集 v2.46		v2.46	2026-12-14T04:39:13Z
+Coda 插件合集 v2.45		v2.45	2026-12-14T00:26:41Z
+Coda 插件合集 v2.44		v2.44	2026-12-14T00:11:18Z
+Coda 插件合集 v2.43		v2.43	2026-12-14T00:02:04Z
+Coda 插件合集 v2.42		v2.42	2026-12-13T23:49:12Z
+Coda 插件合集 v2.21		v2.21	2026-12-13T13:42:37Z
+Coda 插件合集 v2.17		v2.17	2026-12-13T13:19:25Z
+Coda 插件合集 v2.16		v2.16	2026-12-13T13:10:05Z
