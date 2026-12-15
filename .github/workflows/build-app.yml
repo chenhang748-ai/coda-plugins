@@ -18,7 +18,7 @@ env:
   PINNED_XCODE: /Applications/Xcode_26.3.app/Contents/Developer
   CODA_TAG: v0.1.7
   CODA_VERSION: "0.1.7"
-  CODA_BUILD: "106"
+  CODA_BUILD: "107"
 
 jobs:
   ios:
@@ -38,6 +38,9 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: 去掉收纳页里的动态封面条目
+        run: python3 Scripts/strip_shelf_dynamic_cover.py Sources/Shelf/CodaPluginShelf.m
+
       - name: 编译插件 dylib 与 appex
         run: |
           set -o pipefail
@@ -53,7 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # 这两个插件没有源码在仓里，只能拿上游发布出来的 dylib。
+          # 这个插件没有源码在仓里，只能拿上游发布出来的 dylib。
           # 以前把版本号写死在下载地址里，上游发了新版也一直装旧的；
           # 改成每次构建都问一次 latest，拿到哪个装哪个。
           set -uo pipefail
@@ -69,7 +72,6 @@ jobs:
             if [ -n "${url:-}" ] && curl -fL --retry 3 --retry-delay 2 --max-time 180 -o "$dest" "$url"; then
               echo "✔ $repo → $(basename "$dest") $(wc -c < "$dest") B  版本 ${ver:-未知}"
               echo "$repo $url" >> build/plugin-sources.txt
-              # 上游 dylib 里不一定写了版本号，记下来供打包时补进二进制。
               [ -n "${ver:-}" ] && printf '%s\n' "$ver" > "build/$verfile.version"
               return 0
             fi
@@ -160,16 +162,6 @@ jobs:
           git add app-ci.log
           git commit -m "ci: 应用构建日志 [skip ci]" || true
           git push origin HEAD:main || echo "日志推送失败"
-          # Actions 的原始日志要登录才看得到，顺手把摘要发到 ci-log 预览版，匿名也能读。
-          {
-            printf 'run %s · commit %s · %s\n\n```\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$(date -u +%H:%M:%S)"
-            tail -n 250 app-ci.log
-            printf '\n```\n'
-          } > "$RUNNER_TEMP/ci-body.md"
-          gh release delete ci-log -y --cleanup-tag >/dev/null 2>&1 || true
-          gh release create ci-log --title "CI 失败日志" --prerelease \
-            --notes-file "$RUNNER_TEMP/ci-body.md" >/dev/null 2>&1 \
-            || echo "::warning::失败日志发到 release 也失败了"
 
       - uses: actions/upload-artifact@v4
         if: success()

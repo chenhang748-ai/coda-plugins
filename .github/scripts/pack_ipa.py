@@ -23,11 +23,7 @@ os.makedirs(fw, exist_ok=True)
 
 
 def stamp_version(dylib, token):
-    """上游 dylib 里没写版本号时，往文件尾部补一条 CodaVer|<token>|<版本>。
-
-    Mach-O 只按 load commands 读文件，尾部多一段数据不影响加载（本来也不签名）；
-    插件收纳就是靠这段字符串显示「当前版本」的。
-    """
+    """上游 dylib 里没写版本号时，往文件尾部补一条 CodaVer|<token>|<版本>。"""
     marker = ("CodaVer|" + token + "|").encode()
     with open(dylib, "rb") as handle:
         if marker in handle.read():
@@ -98,7 +94,7 @@ if os.path.isdir(stage):
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
 
-ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v54.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v55.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(OUT):
         for fn in files:
