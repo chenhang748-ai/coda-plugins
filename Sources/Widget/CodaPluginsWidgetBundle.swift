@@ -28,17 +28,17 @@ struct CodaPluginsLiveActivityWidget: Widget {
                     // 展开态里 .widgetURL 不一定被系统采用（点空白只收起），
                     // 所以封面和歌曲信息各包一层显式 Link，点它们直接回 Coda。
                     CodaOpenLink(url: codaOpenURL) {
-                        ArtworkBox(base64: context.state.artworkBase64, size: 54)
+                        ArtworkBox(base64: context.state.artworkBase64, size: 56)
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
                     CodaOpenLink(url: codaOpenURL) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(context.state.title)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.system(size: 17, weight: .semibold))
                                 .lineLimit(1)
                             Text(context.state.subtitle)
-                                .font(.caption2)
+                                .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -66,13 +66,13 @@ struct CodaPluginsLiveActivityWidget: Widget {
                     }
                 }
             } compactLeading: {
-                ArtworkBox(base64: context.state.artworkBase64, size: 24)
+                ArtworkBox(base64: context.state.artworkBase64, size: 24, circle: true)
             } compactTrailing: {
                 EqualizerBars(playing: context.state.isPlaying,
                               phase: context.state.wavePhase,
                               height: 16)
             } minimal: {
-                ArtworkBox(base64: context.state.artworkBase64, size: 20)
+                ArtworkBox(base64: context.state.artworkBase64, size: 20, circle: true)
             }
             .widgetURL(codaOpenURL)
         }
@@ -100,12 +100,20 @@ struct CodaOpenLink<Content: View>: View {
     }
 }
 
-/// 封面：原版样式是圆角方形，不再是正圆。有图就用图，没图退回音符。
+/// 封面：展开态 / 锁屏是圆角方形（原版样式），灵动岛紧凑态和最小态裁成正圆。
 struct ArtworkBox: View {
     let base64: String?
     let size: CGFloat
+    var circle: Bool = false
 
     private var cornerRadius: CGFloat { max(4, size * 0.22) }
+
+    private var shape: AnyShape {
+        if circle {
+            return AnyShape(Circle())
+        }
+        return AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
 
     var body: some View {
         Group {
@@ -124,8 +132,8 @@ struct ArtworkBox: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .clipShape(shape)
+        .contentShape(shape)
     }
 }
 
@@ -136,11 +144,16 @@ struct EqualizerBars: View {
     let phase: Int
     var height: CGFloat = 20
 
+    // 8 组高低错落的柱高，随宿主每秒推送的相位轮换，看起来像随音乐节奏起伏。
     private static let patterns: [[CGFloat]] = [
-        [0.45, 1.00, 0.60, 0.85, 0.35],
-        [0.85, 0.50, 1.00, 0.45, 0.75],
-        [0.55, 0.80, 0.40, 1.00, 0.60],
-        [1.00, 0.55, 0.80, 0.50, 0.90],
+        [0.35, 0.90, 0.55, 1.00, 0.45],
+        [0.80, 0.45, 0.95, 0.50, 0.70],
+        [0.55, 1.00, 0.40, 0.75, 0.60],
+        [1.00, 0.60, 0.85, 0.35, 0.90],
+        [0.45, 0.70, 1.00, 0.55, 0.40],
+        [0.90, 0.40, 0.65, 0.95, 0.50],
+        [0.60, 0.85, 0.45, 0.70, 1.00],
+        [0.75, 0.50, 1.00, 0.60, 0.35],
     ]
 
     var body: some View {
@@ -195,10 +208,14 @@ struct ProgressRow: View {
 
                 Group {
                     if state.isPlaying {
-                        ProgressView(timerInterval: start...end, countsDown: false)
+                        // 必须给空 label，否则系统会在进度条下面再画一遍时间（和左边重复）。
+                        ProgressView(timerInterval: start...end, countsDown: false) {
+                            EmptyView()
+                        }
                     } else {
                         ProgressView(value: min(max(state.elapsed, 0), state.duration),
                                      total: state.duration)
+                            .labelsHidden()
                     }
                 }
                 .progressViewStyle(.linear)
