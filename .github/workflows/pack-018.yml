@@ -2,10 +2,8 @@ name: pack-018
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/pack-018.yml"
-  # 等 0.1.7 那条流水线出包成功后再跑，不然拿不到最新的 v55 插件包。
+  # 等 0.1.7 那条流水线出包成功后再跑，不然拿不到最新的 v56 插件包。
+  #{（自动触发，不跟 push，避免和 build-app 并发）}
   workflow_run:
     workflows: ["build-app"]
     types: [completed]
@@ -21,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 下载 0.1.8-beta1 官方包与 0.1.7 v55 插件包
+      - name: 下载 0.1.8-beta1 官方包与 0.1.7 v56 插件包
         run: |
           set -uo pipefail
           {
@@ -33,11 +31,11 @@ jobs:
             echo "--- curl 0.1.7 ---"
             curl -4 -L --http1.1 --retry 3 --retry-delay 2 --max-time 300 \
               -o "$RUNNER_TEMP/coda-017.ipa" -w 'HTTP %{http_code} size %{size_download}\n' \
-              "https://github.com/lanrenwanji/coda-plugins/releases/download/build-latest/Coda-0.1.7-Shortcuts-v55.ipa" 2>&1 || true
+              "https://github.com/lanrenwanji/coda-plugins/releases/download/build-latest/Coda-0.1.7-Shortcuts-v56.ipa" 2>&1 || true
             ls -l "$RUNNER_TEMP/coda-017.ipa" 2>&1 || echo "没有 coda-017.ipa"
           } | tee "$RUNNER_TEMP/dl.log"
           test -s "$RUNNER_TEMP/coda-018.ipa" || { echo "::error::0.1.8 下载失败"; exit 1; }
-          test -s "$RUNNER_TEMP/coda-017.ipa" || { echo "::error::v55 下载失败"; exit 1; }
+          test -s "$RUNNER_TEMP/coda-017.ipa" || { echo "::error::v56 下载失败"; exit 1; }
 
       - name: 注入插件并打包
         run: |
@@ -62,16 +60,20 @@ jobs:
           test ! -f "$APP/Frameworks/CodaAutoNext.dylib"
           test ! -f "$APP/Frameworks/CodaAudioFX.dylib"
           test -d "$APP/PlugIns/CodaPluginsLiveActivity.appex"
-          strings -a "$APP/Frameworks/CodaPluginShelf.dylib" | grep -q 'CodaVer|Shelf|2.48'
+          strings -a "$APP/Frameworks/CodaPluginShelf.dylib" | grep -q 'CodaVer|Shelf|2.49'
           if strings -a "$APP/Frameworks/CodaPluginShelf.dylib" | grep -q '动态封面'; then
             echo "::error::收纳页里还残留动态封面条目"
+            exit 1
+          fi
+          if ! strings -a "$APP/Frameworks/CodaPluginShelf.dylib" | grep -q '随整包发布'; then
+            echo "::error::检测更新页没改成随整包发布"
             exit 1
           fi
           python3 - <<'PY'
           import plistlib
           d = plistlib.load(open("Payload/Coda.app/Info.plist", "rb"))
           assert d["NSSupportsLiveActivities"] is True
-          assert d["CFBundleVersion"] == "108"
+          assert d["CFBundleVersion"] == "109"
           print("plist ok", d["CFBundleShortVersionString"], d["CFBundleVersion"])
           PY
           echo 校验通过
@@ -81,27 +83,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cp "$RUNNER_TEMP/coda-017.ipa" "$RUNNER_TEMP/Coda-0.1.7-Shortcuts-v55.ipa"
+          cp "$RUNNER_TEMP/coda-017.ipa" "$RUNNER_TEMP/Coda-0.1.7-Shortcuts-v56.ipa"
           cat > "$RUNNER_TEMP/notes.md" <<'MD'
           两个包都不含动态封面、自动切歌、音效增强三个插件，收纳页也不再列这三项。
 
-          ### Coda-0.1.7-Shortcuts-v55.ipa
+          ### Coda-0.1.7-Shortcuts-v56.ipa
           - 官方 0.1.7 源码编译，六条快捷指令齐全（播放 / 暂停 / 播放暂停 / 播放我喜欢的音乐 / 播放每日推荐 / 播放猜你喜欢）
-          - 插件：插件收纳 2.48、自动播放、圆形封面、灵动岛、CodaTweak 1.32、歌词增强 1.76
-          - 版本 0.1.7，构建号 107
+          - 插件：插件收纳 2.49、自动播放、圆形封面、灵动岛、CodaTweak 1.33、歌词增强 1.76
+          - 版本 0.1.7，构建号 108
 
           ### Coda-0.1.8-beta1-Plugins.ipa
           - 官方只发了 ipa，没有 0.1.8 源码，因此在官方包上做二进制注入
           - 插件同上；这些 dylib 是给 0.1.7 编的，在 0.1.8 上属于实验性兼容
           - 官方 0.1.8 自带动态封面（MotionCover），本包未再注入第三方动态封面插件
           - 没有快捷指令：AppIntents 必须编译进主程序，官方 0.1.8 包里没有
-          - 构建号已改为 108，方便覆盖旧的包；官方 _CodeSignature 已删，安装时需重新签名
+          - 构建号已改为 109，方便覆盖旧的包；官方 _CodeSignature 已删，安装时需重新签名
 
           两个包都未签名，请用常用的侧载工具签名安装。
           MD
           gh release delete plugins-0.1.8beta1 -y --cleanup-tag || true
           gh release create plugins-0.1.8beta1 \
-            "$RUNNER_TEMP/Coda-0.1.7-Shortcuts-v55.ipa" \
+            "$RUNNER_TEMP/Coda-0.1.7-Shortcuts-v56.ipa" \
             "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa" \
             --title "Coda 插件包：0.1.7 / 0.1.8-beta1" \
             --notes-file "$RUNNER_TEMP/notes.md"
@@ -120,5 +122,5 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add pack018-ci.log
-          git commit -m "ci: pack018 失败日志" || true
+          git commit -m "ci: pack018 失败日志 [skip ci]" || true
           git push origin HEAD:main || echo "日志推送失败"

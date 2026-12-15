@@ -18,7 +18,7 @@ env:
   PINNED_XCODE: /Applications/Xcode_26.3.app/Contents/Developer
   CODA_TAG: v0.1.7
   CODA_VERSION: "0.1.7"
-  CODA_BUILD: "107"
+  CODA_BUILD: "108"
 
 jobs:
   ios:
@@ -40,6 +40,9 @@ jobs:
 
       - name: 去掉收纳页里的动态封面条目
         run: python3 Scripts/strip_shelf_dynamic_cover.py Sources/Shelf/CodaPluginShelf.m
+
+      - name: 修「检测更新」页的自带插件那一行
+        run: python3 Scripts/patch_shelf_update.py Sources/Shelf/CodaPluginShelf.m
 
       - name: 编译插件 dylib 与 appex
         run: |
