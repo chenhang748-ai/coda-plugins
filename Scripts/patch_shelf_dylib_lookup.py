@@ -45,7 +45,7 @@ static NSString *CodaShelfBinaryPath(NSString *fileName) {
 /// CodaTweak-v1.33 → 1.33，CodaLyrics_1.76 → 1.76。
 static NSString *CodaShelfVersionFromName(NSString *path) {
     NSString *stem = [[path lastPathComponent] stringByDeletingPathExtension];
-    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"[0-9]+(?:\\.[0-9]+)+"
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"[0-9]+(?:\\\\.[0-9]+)+"
                                                                       options:0 error:NULL];
     NSArray<NSTextCheckingResult *> *matches = [re matchesInString:stem options:0 range:NSMakeRange(0, stem.length)];
     if (matches.count == 0) return nil;
@@ -53,7 +53,8 @@ static NSString *CodaShelfVersionFromName(NSString *path) {
 }
 
 /// 先读二进制里的标记，读不到就用文件名里的版本号。
-static NSString *CodaShelfVersion(NSString *fileName, NSString *token) {
+/// 注意名字不能叫 CodaShelfVersion，文件顶部那个是 NSString 常量。
+static NSString *CodaShelfReadVersion(NSString *fileName, NSString *token) {
     NSString *path = CodaShelfBinaryPath(fileName);
     if (path.length == 0) return nil;
     NSString *version = CodaShelfVersionAfterToken([NSData dataWithContentsOfFile:path], token);
@@ -157,9 +158,9 @@ static NSArray *CodaShelfExtraPluginMetas(NSArray *listed) {
 '''
 
 NEW_LYRICS = '''static NSString *CodaShelfLyricsVersion(void) {
-    NSString *version = CodaShelfVersion(@"CodaLyrics.dylib", @"v");
+    NSString *version = CodaShelfReadVersion(@"CodaLyrics.dylib", @"v");
     if ([version isKindOfClass:NSString.class] && version.length > 0) return version;
-    return CodaShelfVersion(@"CodaLyricsEnhance.dylib", @"v");
+    return CodaShelfReadVersion(@"CodaLyricsEnhance.dylib", @"v");
 }
 '''
 
@@ -226,7 +227,7 @@ if OLD_LYRICS in src:
 else:
     print("歌词函数结构不匹配，保留原样")
 
-src, count = CALL.subn(r'CodaShelfVersion(\1, \2)', src)
+src, count = CALL.subn(r'CodaShelfReadVersion(\1, \2)', src)
 print("版本读取调用点替换 %d 处" % count)
 if count == 0:
     raise SystemExit("一处都没替换到，先检查源码")
