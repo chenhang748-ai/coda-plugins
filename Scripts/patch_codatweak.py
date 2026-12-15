@@ -10,7 +10,7 @@ drawnBuildPlayerContentInGlass: 的玻璃播放器），都是 30x30 的 UIImage
 改三件事：
   1. cornerRadius 6  →  kCoverSize / 2（正圆）
   2. backgroundColor tertiarySystemFillColor  →  clearColor
-  3. kCoverSize 30 → kBarHeight - 2 * kCoverInset（38），两个容器的 leading 8 → kCoverInset
+  3. kCoverSize 30 → 38，两个容器的 leading 8 → kCoverInset(5.5)
      这样圆形离胶囊左右和上下都是 5.5pt，四面等距。
 
 用法：python3 Scripts/patch_codatweak.py <CodaTweak 源码根目录>
@@ -33,8 +33,10 @@ OLD_SIZE = "static const CGFloat kCoverSize = 30.0;"
 
 NEW_SIZE = """// 底栏封面的左右留白和上下留白取同一个值：38pt 的圆放在 49pt 高的胶囊里，
 // 上下各 5.5pt；两个容器的 leading 也改成 5.5，四面等距。原来写死 30x30 偏小。
+// 这里写数值而不是 kBarHeight - kCoverInset * 2：.m 是 C 语义，静态变量的初始化器
+// 必须是编译期常量，引用另一个 const 变量会报 initializer element is not a constant。
 static const CGFloat kCoverInset = 5.5;
-static const CGFloat kCoverSize = kBarHeight - kCoverInset * 2.0;  // 38"""
+static const CGFloat kCoverSize = 38.0;  // kBarHeight(49) - kCoverInset * 2"""
 
 OLD_LEADING_CAPSULE = (
     "[content.leadingAnchor constraintEqualToAnchor:capsule.contentView.leadingAnchor constant:8]"
@@ -74,13 +76,13 @@ def main() -> None:
         changed.append("圆角/底色 %d 处" % count)
 
     # 封面尺寸
-    if NEW_SIZE in text:
+    if "static const CGFloat kCoverInset = 5.5;" in text:
         print("  封面尺寸已放大，跳过")
     elif OLD_SIZE not in text:
         raise SystemExit(f"找不到 kCoverSize 定义，源码结构变了：{path}")
     else:
         text = text.replace(OLD_SIZE, NEW_SIZE)
-        changed.append("封面 30 → kBarHeight-2*5.5")
+        changed.append("封面 30 → 38")
 
     # 两处容器的 leading
     for old, new, label in (
