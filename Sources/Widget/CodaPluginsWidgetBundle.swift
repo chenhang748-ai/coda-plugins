@@ -25,19 +25,26 @@ struct CodaPluginsLiveActivityWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    CircleArtwork(base64: context.state.artworkBase64, size: 48)
+                    // 展开态里 .widgetURL 不一定被系统采用（点空白只收起），
+                    // 所以封面和歌曲信息各包一层显式 Link，点它们直接回 Coda。
+                    CodaOpenLink(url: codaOpenURL) {
+                        CircleArtwork(base64: context.state.artworkBase64, size: 48)
+                    }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(context.state.title)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        Text(context.state.subtitle)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    CodaOpenLink(url: codaOpenURL) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(context.state.title)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                            Text(context.state.subtitle)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
@@ -57,6 +64,27 @@ struct CodaPluginsLiveActivityWidget: Widget {
                 CircleArtwork(base64: context.state.artworkBase64, size: 16)
             }
             .widgetURL(codaOpenURL)
+        }
+    }
+}
+
+/// 灵动岛展开态里的跳转入口：iOS 17 起实时活动里的 Link 才可点，
+/// 旧系统直接渲染原内容（点击走系统默认行为）。没给 URL 时也只渲染原内容。
+struct CodaOpenLink<Content: View>: View {
+    let url: URL?
+    let content: () -> Content
+
+    init(url: URL?, @ViewBuilder content: @escaping () -> Content) {
+        self.url = url
+        self.content = content
+    }
+
+    var body: some View {
+        if #available(iOS 17.0, *), let url {
+            Link(destination: url, label: content)
+                .buttonStyle(.plain)
+        } else {
+            content()
         }
     }
 }
