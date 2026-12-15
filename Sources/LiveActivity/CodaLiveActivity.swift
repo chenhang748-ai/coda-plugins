@@ -4,7 +4,7 @@ import MediaPlayer
 import UIKit
 
 // 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.7"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.8"
 
 // CodaArtworkCapture.m 里提供的两个函数：直接问 Coda 建好的 MPMediaItemArtwork 要原图。
 @_silgen_name("CodaArtworkCapturedImage")
@@ -37,6 +37,10 @@ final class CodaLiveActivityController {
     private var started = false
     private var wavePhase = 0
     private var tickCount = 0
+    private var loved = false
+    private var lastPushedLoved: Bool?
+    private var pendingState: CodaPluginsActivityAttributesV2.ContentState?
+    private var isUpdating = false
 
     // 封面跟踪：
     // - 歌曲身份用「专辑 + 时长」判断（歌词插件会不停改 title / artist，不能用它们）；
@@ -79,7 +83,7 @@ final class CodaLiveActivityController {
             activity = existing
         }
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             Task { @MainActor in
                 CodaLiveActivityController.shared.tick()
             }
@@ -128,6 +132,10 @@ final class CodaLiveActivityController {
         let duration = (info?[MPMediaItemPropertyPlaybackDuration] as? NSNumber)?.doubleValue ?? 0
         let elapsed = (info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? NSNumber)?.doubleValue ?? 0
         let album = (info?[MPMediaItemPropertyAlbumTitle] as? String) ?? ""
+        let nowLoved = CodaLiveFavoriteStore.isLoved()
+        if nowLoved != loved {
+            loved = nowLoved
+        }
 
         // —— 歌曲身份：专辑 + 时长 ——
         let trackKey = "\(album)|\(Int(duration.rounded()))"
@@ -166,17 +174,18 @@ final class CodaLiveActivityController {
             return
         }
 
-        // 声纹相位每拍都变（播放时每秒一次），驱动卡片上的柱状波形跳动。
-        if playing { wavePhase = (wavePhase + 1) % 8 }
+        // 声纹相位每秒变一次；卡片扩展里也有本地定时动画，不依赖这一拍。
+        if playing && tickCount % 2 == 0 { wavePhase = (wavePhase + 1) % 8 }
         let phaseChanged = playing && wavePhase != pushedWavePhase
-        // 系统偶发限流/丢更新时，lastTitle 已经变过就不会再重发，歌词会停在上一句；
-        // 每 4 秒兜底重推一次完整状态。
-        let heartbeat = tickCount % 4 == 0
+        // 系统会合并/丢弃过密的更新：每 1 秒兜底重推一次最新状态，歌词换了立刻推，
+        // 并且更新串行排队，前一次还没完成时新状态会顶掉旧待发状态，不并发丢更新。
+        let heartbeat = tickCount % 2 == 0
         let changed = titleChanged
             || shownSubtitle != lastSubtitle
             || playing != lastPlaying
             || lastArtworkBase64 != pushedArtworkBase64
             || phaseChanged
+            || loved != lastPushedLoved
             || heartbeat
         if changed {
             update(title: title, subtitle: shownSubtitle, playing: playing,
@@ -252,7 +261,8 @@ final class CodaLiveActivityController {
             duration: duration,
             elapsed: elapsed,
             timestamp: Date(),
-            wavePhase: wavePhase
+            wavePhase: wavePhase,
+            isLoved: loved
         )
     }
 
@@ -271,6 +281,7 @@ final class CodaLiveActivityController {
             lastPlaying = playing
             pushedArtworkBase64 = lastArtworkBase64
             pushedWavePhase = wavePhase
+            lastPushedLoved = loved
             NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@", title)
         } catch {
             activity = nil
@@ -286,15 +297,22 @@ final class CodaLiveActivityController {
         lastPlaying = playing
         pushedArtworkBase64 = lastArtworkBase64
         pushedWavePhase = wavePhase
+        lastPushedLoved = loved
         var contentState = state(title: title, subtitle: subtitle, playing: playing,
                                  duration: duration, elapsed: elapsed)
         // 卡片状态整包不能超过 4KB（留 100 字节余量）：超了宁可不带封面，也别让整次更新被系统丢掉。
         if let encoded = try? JSONEncoder().encode(contentState), encoded.count > 3_900 {
             contentState.artworkBase64 = nil
         }
-        let content = ActivityContent(state: contentState, staleDate: nil)
+        pendingState = contentState
+        guard !isUpdating else { return }
+        isUpdating = true
         Task { @MainActor in
-            await activity.update(content)
+            while let next = self.pendingState {
+                self.pendingState = nil
+                await activity.update(ActivityContent(state: next, staleDate: nil))
+            }
+            self.isUpdating = false
         }
     }
 
