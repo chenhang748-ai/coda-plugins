@@ -1,5 +1,9 @@
 # 动态封面（第三方收录）
 
+> **当前状态：不注入。** 0.1.7 与 0.1.8 两个发布包都不带这个插件，收纳页也不再列它 ——
+> 官方 0.1.8 已经自带 MotionCover，第三方这只会在同一个视频层上打架。
+> 下面保留的是接入方式与已知问题，仅作存档参考。
+
 上游：[kang12138250-byte/coda-dynamic-cover](https://github.com/kang12138250-byte/coda-dynamic-cover)
 
 ## 它做什么
@@ -24,13 +28,13 @@ gh api repos/kang12138250-byte/coda-dynamic-cover/releases/latest \
   --jq '.assets[] | select(.name|endswith(".dylib")) | .browser_download_url'
 ```
 
-`build-app.yml` 里已经接好了，每次构建都会问一次 latest 并下载，版本号取自
-release 标题（`CodaDynamicCover v1.0.1` → 1.0.1）。
+这一段以前接在 `build-app.yml` 里，每次构建问一次 latest 并下载；因为已停止注入，
+那条 fetch 步骤和 `pack_ipa.py` 里的注入逻辑都已移除。
 
 真要自己编的话，源码引用 iOS 26 的 `MPMediaItemAnimatedArtwork`，必须用 Xcode 26 /
-iOS 26 SDK；仓库里另一个 workflow 用的是 `macos-15` / Xcode 16.4，编不出来。
+iOS 26 SDK。
 
-## 注入
+## 注入（已停用，存档）
 
 注意它的 install_name 是 **`@executable_path/CodaDynamicCover.dylib`**（没有
 `Frameworks/`），所以要和歌词增强一样放进 **App 根目录**：
@@ -41,9 +45,6 @@ python3 Scripts/add_load_command.py "$BIN" "@executable_path/CodaDynamicCover.dy
 ```
 
 放进 `Frameworks/` 会加载失败。签名同其它 dylib，重签整包时不要漏掉。
-
-`.github/scripts/pack_ipa.py` 已经按根目录处理，并在上游 dylib 没写版本号时往文件尾部
-补一条 `CodaVer|DynamicCover|<版本>`，插件收纳靠它显示「当前版本」。
 
 ## 已知问题
 
