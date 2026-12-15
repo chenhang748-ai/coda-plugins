@@ -14,6 +14,12 @@ on:
 permissions:
   contents: write
 
+# 一次只跑一个构建：并发跑会互相覆盖 build-latest 的资产，
+# 后结束的那个获胜，容易出现旧代码的包盖掉新包。
+concurrency:
+  group: build-app
+  cancel-in-progress: false
+
 env:
   PINNED_XCODE: /Applications/Xcode_26.3.app/Contents/Developer
   CODA_TAG: v0.1.7
