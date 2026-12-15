@@ -47,12 +47,20 @@ struct CodaPluginsLiveActivityWidget: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
-                        .font(.body)
+                    CodaOpenLink(url: codaOpenURL) {
+                        Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
+                            .font(.body)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 8) {
-                        PlaybackProgress(state: context.state)
+                        CodaOpenLink(url: codaOpenURL) {
+                            PlaybackProgress(state: context.state)
+                                .frame(maxWidth: .infinity)
+                                .contentShape(Rectangle())
+                        }
                         TransportControls(state: context.state, spacing: 32, symbolSize: 20)
                     }
                 }
@@ -179,22 +187,32 @@ private struct LockScreenCard: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                CircleArtwork(base64: state.artworkBase64, size: 56)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(state.title)
-                        .font(.headline)
-                        .lineLimit(1)
-                    Text(state.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            // 锁屏卡片的 .widgetURL 在真机上没反应，这里把封面、歌名、波形整块包成显式 Link，
+            // 点这块区域直接打开 Coda。底部三个切歌按钮在 Link 外面，照旧走 App Intent。
+            CodaOpenLink(url: codaOpenURL) {
+                HStack(spacing: 12) {
+                    CircleArtwork(base64: state.artworkBase64, size: 56)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(state.title)
+                            .font(.headline)
+                            .lineLimit(1)
+                        Text(state.subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
+                        .font(.body)
                 }
-                Spacer(minLength: 8)
-                Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
-                    .font(.body)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            PlaybackProgress(state: state)
+            CodaOpenLink(url: codaOpenURL) {
+                PlaybackProgress(state: state)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+            }
             TransportControls(state: state)
         }
         .padding(16)
