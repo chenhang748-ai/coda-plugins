@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""修「检测更新」页：自带插件每个各占一行，联网比最新版本。
+"""修「检测更新」页：自带插件每个各占一行，各自显示自己的版本。
 
 以前同一个仓库（lanrenwanji/coda-plugins）的插件按仓库去重合并成「插件收纳」
 一行，车机播放、灵动岛实时活动、底栏圆形封面都被吞掉了；而且构建时还在
 cellForRow 里硬塞了「随整包发布」文案，不走联网比对。现在：
   1. pluginMetas 里每个插件各占一行（按名字判重），底栏圆形封面也在其中；
   2. 「插件收纳」单独一行，版本取自身版本；
-  3. 自带插件的「最新」取仓库 release，但仓库还没发新版时（release 比包里旧）
-     以包里自带版本为准，避免显示成「最新 v2.46」这种倒挂；
+  3. 自带插件（同一仓库）随整包发布，仓库 release 是合集版本号（v2.46），
+     不能拿来当它们的最新版本；这些行直接以包里自带版本为最新；
   4. 不再插入「随整包发布」分支，所有行都正常显示「当前 · 最新 · 已最新/可更新」。
 
 构建时在编译 CodaPluginShelf.dylib 之前跑一次，只改 runner 上的工作区文件。
@@ -56,10 +56,10 @@ OLD_APPLY = '''    item.loading = NO;
     item.newer = clean.length > 0 && CodaShelfVersionNewer(clean, item.current);
 '''
 
-NEW_APPLY = '''    // 自带插件跟着整包走：仓库里的 release 可能还停在旧版本号，比包里自带的还低，
-    // 这时把包里这个版本当作「最新」，免得显示成「当前 v2.53 · 最新 v2.46」。
-    if ([item.repo isEqualToString:@"lanrenwanji/coda-plugins"] &&
-        (clean.length == 0 || !CodaShelfVersionNewer(clean, item.current))) {
+NEW_APPLY = '''    // 车机播放、灵动岛实时活动、底栏圆形封面、插件收纳都随整包发布，仓库里的 release
+    // 是插件合集（收纳）的版本号，拿来比会显示成「最新 v2.46 可更新」。
+    // 这几个自带插件的最新版本就是包里自带的版本。
+    if ([item.repo isEqualToString:@"lanrenwanji/coda-plugins"]) {
         clean = item.current;
     }
     item.loading = NO;
