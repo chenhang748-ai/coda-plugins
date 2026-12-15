@@ -25,6 +25,8 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
         public var timestamp: Date
         /// 声纹柱动画相位：宿主播放时每秒 +1，卡片按相位换柱高，看起来像跟着音乐跳。
         public var wavePhase: Int
+        /// 收藏星标状态（可空以便旧活动状态解码）。
+        public var isLoved: Bool?
 
         public init(title: String,
                     subtitle: String,
@@ -33,7 +35,8 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
                     duration: Double = 0,
                     elapsed: Double = 0,
                     timestamp: Date = Date(),
-                    wavePhase: Int = 0) {
+                    wavePhase: Int = 0,
+                    isLoved: Bool = false) {
             self.title = title
             self.subtitle = subtitle
             self.isPlaying = isPlaying
@@ -42,6 +45,7 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
             self.elapsed = elapsed
             self.timestamp = timestamp
             self.wavePhase = wavePhase
+            self.isLoved = isLoved
         }
     }
 

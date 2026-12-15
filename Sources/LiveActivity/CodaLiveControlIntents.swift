@@ -94,3 +94,53 @@ public struct CodaLiveTogglePlayIntent: LiveActivityIntent {
         return .result()
     }
 }
+
+/// 收藏星标只用插件自己的开关（写 Documents/CodaPlugins.plist 的 LiveActivityLoved），
+/// 宿主控制器下一拍读到后把状态推给卡片，星标变实心；不碰 Coda 的曲库数据。
+enum CodaLiveFavoriteStore {
+    private static var plistURL: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("CodaPlugins.plist")
+    }
+
+    static func isLoved() -> Bool {
+        guard let url = plistURL,
+              let data = try? Data(contentsOf: url),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+              let dict = plist as? [String: Any] else { return false }
+        if let n = dict["LiveActivityLoved"] as? NSNumber { return n.boolValue }
+        if let s = dict["LiveActivityLoved"] as? String { return (s as NSString).boolValue }
+        return false
+    }
+
+    @discardableResult
+    static func toggle() -> Bool {
+        guard let url = plistURL else { return false }
+        var dict: [String: Any] = [:]
+        if let data = try? Data(contentsOf: url),
+           let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+           let existing = plist as? [String: Any] {
+            dict = existing
+        }
+        let next = !isLoved()
+        dict["LiveActivityLoved"] = NSNumber(value: next)
+        if let data = try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0) {
+            try? data.write(to: url, options: .atomic)
+        }
+        return next
+    }
+}
+
+@available(iOS 17.0, *)
+public struct CodaLiveFavoriteIntent: LiveActivityIntent {
+    public init() {}
+
+    public static let title: LocalizedStringResource = "收藏"
+    public static let description = IntentDescription("切换实时活动卡片上的收藏星标。")
+    public static let openAppWhenRun: Bool = false
+
+    public func perform() async throws -> some IntentResult {
+        CodaLiveFavoriteStore.toggle()
+        return .result()
+    }
+}
