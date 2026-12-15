@@ -2,8 +2,11 @@ name: pack-018
 
 on:
   workflow_dispatch:
+  # 改本文件即重跑一次，方便只重新发布不动主构建。
+  push:
+    paths:
+      - ".github/workflows/pack-018.yml"
   # 等 0.1.7 那条流水线出包成功后再跑，不然拿不到最新的 v56 插件包。
-  # 不跟 push 触发，避免和 build-app 并发抢同一个 release。
   workflow_run:
     workflows: ["build-app"]
     types: [completed]
@@ -53,8 +56,6 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           rm -rf verify && mkdir verify && cd verify
-          unzip -q ../Coda-0.1.7-Shortcuts-v56.ipa 2>/dev/null || true
-          rm -rf Payload
           unzip -q ../Coda-0.1.8-beta1-Plugins.ipa
           APP=Payload/Coda.app
           test -f "$APP/CodaIOS"
@@ -72,35 +73,65 @@ jobs:
           python3 -c "import plistlib;d=plistlib.load(open('$APP/Info.plist','rb'));assert d['NSSupportsLiveActivities'] is True;assert d['CFBundleVersion']=='109';print('plist ok',d['CFBundleShortVersionString'],d['CFBundleVersion'])"
           echo 校验通过
 
-      - name: 发布
+      - name: 整理零散资产（dylib / appex / Metadata）
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          rm -rf v017 && mkdir v017 && (cd v017 && unzip -q ../coda-017.ipa)
+          APP8="$RUNNER_TEMP/verify/Payload/Coda.app"
+          APP7="$RUNNER_TEMP/v017/Payload/CodaIOS.app"
+          OUT="$RUNNER_TEMP/assets"; rm -rf "$OUT"; mkdir -p "$OUT"
+          cp "$APP8/Frameworks/CodaAutoPlay.dylib"       "$OUT/CodaAutoPlay-v1.0.dylib"
+          cp "$APP8/Frameworks/CodaArtRound.dylib"       "$OUT/CodaArtRound-v1.0.dylib"
+          cp "$APP8/Frameworks/CodaLiveActivity.dylib"   "$OUT/CodaLiveActivity-v1.1.dylib"
+          cp "$APP8/Frameworks/CodaTweak.dylib"          "$OUT/CodaTweak-v1.33.dylib"
+          cp "$APP8/CodaLyrics.dylib"                    "$OUT/CodaLyrics-v1.76.dylib"
+          cp "$APP8/Frameworks/CodaPluginShelf.dylib"    "$OUT/CodaPluginShelf-v2.49.dylib"
+          (cd "$APP8/PlugIns" && zip -qr "$OUT/CodaPluginsLiveActivity.appex.zip" CodaPluginsLiveActivity.appex)
+          (cd "$APP7" && zip -qr "$OUT/Metadata.appintents.zip" Metadata.appintents)
+          ls -l "$OUT"
+
+      - name: 发布正式版 v2.49
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cp "$RUNNER_TEMP/coda-017.ipa" "$RUNNER_TEMP/Coda-0.1.7-Shortcuts-v56.ipa"
+          cp "$RUNNER_TEMP/coda-017.ipa" "$RUNNER_TEMP/Coda-0.1.7-Plugins-v49.ipa"
+          cp "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa" "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins-v49.ipa"
           cat > "$RUNNER_TEMP/notes.md" <<'MD'
-          两个包都不含动态封面、自动切歌、音效增强三个插件，收纳页也不再列这三项。
+          ### 底包
 
-          ### Coda-0.1.7-Shortcuts-v56.ipa
-          - 官方 0.1.7 源码编译，六条快捷指令齐全（播放 / 暂停 / 播放暂停 / 播放我喜欢的音乐 / 播放每日推荐 / 播放猜你喜欢）
-          - 插件：插件收纳 2.49、自动播放、圆形封面、灵动岛、CodaTweak 1.33、歌词增强 1.76
-          - 版本 0.1.7，构建号 108
-          - 检测更新页里插件收纳一行固定显示「随整包发布」，不再把仓库 tag 当版本号
+          0.1.7 那个包用官方 v0.1.7 正式版源码编译（build 108）；0.1.8 只有官方发的 ipa、没有源码，所以在官方包上做二进制注入（build 109）。此外 0.1.8 的界面保持官方原样，底栏封面仍然是圆角矩形，插件改不了 SwiftUI 布局。
 
-          ### Coda-0.1.8-beta1-Plugins.ipa
-          - 官方只发了 ipa，没有 0.1.8 源码，因此在官方包上做二进制注入
-          - 插件同上；这些 dylib 是给 0.1.7 编的，在 0.1.8 上属于实验性兼容
-          - 官方 0.1.8 自带动态封面（MotionCover），本包未再注入第三方动态封面插件
-          - 没有快捷指令：AppIntents 必须编译进主程序，官方 0.1.8 包里没有
-          - 构建号已改为 109，方便覆盖旧的包；官方 _CodeSignature 已删，安装时需重新签名
+          ### 插件
 
-          两个包都未签名，请用常用的侧载工具签名安装。
-          MD
+          - 插件收纳 v2.49：检测更新中的「插件收纳」这一行改为固定显示「随整包发布」，不再把仓库 tag 当版本号；收纳清单已去掉动态封面
+- 车机播放 v1.0、灵动岛实时活动 v1.1，版本标识各自独立
+- 圆形封面 v1.0：只把系统绘制的正在播放封面（灵动岛、锁屏、控制中心）裁成正圆
+- CodaTweak v1.33、歌词增强 v1.76
+- 不注入：动态封面、自动切歌、音效增强
+
+### 快捷指令
+
+0.1.7 包带六条：播放、暂停、播放暂停、播放我喜欢的音乐、播放每日推荐、播放猜你喜欢。0.1.8 包没有：AppIntents 必须编进主程序，官方 0.1.8 包里没有这份索引。
+
+### 已知问题
+
+- 0.1.8 的底栏封面无法变圆，原因同上：界面形状在源码里，二进制注入碰不到
+- 灵动岛收到极简态（只剩小圆点）时不支持点击，这是 iOS 的硬限制
+- 两个包的插件都是按 0.1.7 编的，在 0.1.8 上属实验性兼容
+
+### 安装
+
+IPA 都未签名，用侧载工具重签后安装；dylib 和 appex 供单独替换。
+MD
           gh release delete plugins-0.1.8beta1 -y --cleanup-tag || true
-          gh release create plugins-0.1.8beta1 \
-            "$RUNNER_TEMP/Coda-0.1.7-Shortcuts-v56.ipa" \
-            "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa" \
-            --title "Coda 插件包：0.1.7 / 0.1.8-beta1" \
+          gh release delete v2.49 -y --cleanup-tag || true
+          gh release create v2.49 \
+            "$RUNNER_TEMP/Coda-0.1.7-Plugins-v49.ipa" \
+            "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins-v49.ipa" \
+            "$RUNNER_TEMP"/assets/* \
+            --title "Coda 插件合集 v2.49" \
             --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: 记录失败日志
