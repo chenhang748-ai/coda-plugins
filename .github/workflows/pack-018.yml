@@ -20,16 +20,21 @@ jobs:
 
       - name: 下载 0.1.8-beta1 官方包与 0.1.7 v55 插件包
         run: |
-          set -euo pipefail
-          code=$(curl -L --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/coda-018.ipa" -w '%{http_code}' "https://aka.doubaocdn.com/s/7ATjFxooeq" || true)
-          echo "0.1.8 下载 HTTP $code"
-          if [ "$code" != "200" ]; then
-            echo "::error::官方 0.1.8 下载失败，HTTP $code"
-            exit 1
-          fi
-          curl -fL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/coda-017.ipa" \
-            "https://github.com/lanrenwanji/coda-plugins/releases/download/build-latest/Coda-0.1.7-Shortcuts-v55.ipa"
-          ls -l "$RUNNER_TEMP"/*.ipa
+          set -uo pipefail
+          {
+            echo "--- curl 0.1.8 ---"
+            curl -4 -L --http1.1 -A "Mozilla/5.0" --retry 3 --retry-delay 2 --max-time 300 \
+              -o "$RUNNER_TEMP/coda-018.ipa" -w 'HTTP %{http_code} size %{size_download}\n' \
+              "https://aka.doubaocdn.com/s/7ATjFxooeq" 2>&1 || true
+            ls -l "$RUNNER_TEMP/coda-018.ipa" 2>&1 || echo "没有 coda-018.ipa"
+            echo "--- curl 0.1.7 ---"
+            curl -4 -L --http1.1 --retry 3 --retry-delay 2 --max-time 300 \
+              -o "$RUNNER_TEMP/coda-017.ipa" -w 'HTTP %{http_code} size %{size_download}\n' \
+              "https://github.com/lanrenwanji/coda-plugins/releases/download/build-latest/Coda-0.1.7-Shortcuts-v55.ipa" 2>&1 || true
+            ls -l "$RUNNER_TEMP/coda-017.ipa" 2>&1 || echo "没有 coda-017.ipa"
+          } | tee "$RUNNER_TEMP/dl.log"
+          test -s "$RUNNER_TEMP/coda-018.ipa" || { echo "::error::0.1.8 下载失败"; exit 1; }
+          test -s "$RUNNER_TEMP/coda-017.ipa" || { echo "::error::v55 下载失败"; exit 1; }
 
       - name: 注入插件并打包
         run: |
@@ -104,6 +109,8 @@ jobs:
           {
             echo "=== run $GITHUB_RUN_ID commit $GITHUB_SHA ==="
             ls -l "$RUNNER_TEMP" || true
+            echo "=== dl.log ==="
+            tail -n 80 "$RUNNER_TEMP/dl.log" 2>/dev/null || true
             echo "=== pack018.log ==="
             tail -n 120 "$RUNNER_TEMP/pack018.log" 2>/dev/null || true
           } > pack018-ci.log
