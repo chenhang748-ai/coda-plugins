@@ -8,7 +8,7 @@ import re
 import sys
 
 PATH = sys.argv[1] if len(sys.argv) > 1 else "Sources/Shelf/CodaPluginShelf.m"
-VERSION_FROM, VERSION_TO = "2.47", "2.51"
+VERSION_FROM, VERSION_TO = "2.47", "2.52"
 
 src = open(PATH, encoding="utf-8").read()
 block = re.compile(r"\n[ \t]*// 动态封面：收录进来.*?\n[ \t]*\}\n", re.S)
