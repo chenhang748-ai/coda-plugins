@@ -53,7 +53,7 @@ jobs:
       - name: 收纳容忍「名字带版本号」的 dylib
         run: python3 Scripts/patch_shelf_dylib_lookup.py Sources/Shelf/CodaPluginShelf.m
 
-      - name: 收纳 2.52：不列未安装插件、圆形封面给开关
+      - name: 收纳 2.52：不列未安装插件、圆形封面给开关、开关对齐
         run: python3 Scripts/patch_shelf_extras.py Sources/Shelf/CodaPluginShelf.m
 
       - name: 编译插件 dylib 与 appex
@@ -100,10 +100,10 @@ jobs:
           cat build/plugin-sources.txt || true
           ls -l build/*.dylib || true
 
-      - name: 自编译 CodaTweak（底栏封面改正圆）
+      - name: 自编译 CodaTweak（封面改圆 + 收纳页开关 + 播放键图标统一）
         run: |
           # 上游发布的是编好的 dylib，方框问题只能改源码再自己编。
-          # 打的是 v1.33 这个 tag，和包里原本的版本一致，只动了封面样式。
+          # 打的是 v1.33 这个 tag，和包里原本的版本一致。
           set -uo pipefail
           rm -rf codatweak-src
           if ! git clone --depth 1 --branch v1.33 https://github.com/meizijiu-18/CodaTweak codatweak-src; then
@@ -143,6 +143,10 @@ jobs:
             exit 0
           fi
           cd lyrics-src
+          if ! python3 "$GITHUB_WORKSPACE/Scripts/patch_lyrics_toggle.py" .; then
+            echo "::error::歌词增强的开关补丁没打上"
+            exit 1
+          fi
           chmod +x build.sh
           ./build.sh dev
           cp build/dev/CodaLyrics.dylib ../build/CodaLyricsEnhance.dylib
