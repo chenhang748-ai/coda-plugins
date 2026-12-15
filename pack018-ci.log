@@ -1,34 +1,34 @@
-=== run 49503838074 commit 5d6f26499365a69799a28ffa03454411d68974cb ===
+=== run 49504381121 commit 51a83756447139ba702e0b72f97544134ea56c71 ===
 total 34724
--rw-r--r-- 1 runner runner      917 Dec 15 09:04 6984293c-e383-4209-a7c6-2e1503de3d2c.sh
--rw-r--r-- 1 runner runner      515 Dec 15 09:05 844ee7d5-84f9-444f-bbc4-80985c311f4c.sh
--rw-r--r-- 1 runner runner 12110358 Dec 15 09:05 Coda-0.1.8-beta1-Plugins.ipa
-drwxr-xr-x 2 runner runner     4096 Dec 15 09:04 _github_workflow
-drwxr-xr-x 2 runner runner     4096 Dec 15 09:05 _runner_file_commands
--rw-r--r-- 1 runner runner     1173 Dec 15 09:05 b070ae64-4a65-4c68-ac2c-05c8f5f4783c.sh
--rw-r--r-- 1 runner runner      258 Dec 15 09:05 cdfb5f3c-d7e8-4ba5-a9e8-28890457d63d.sh
--rw-r--r-- 1 runner runner 11635043 Dec 15 09:05 coda-017.ipa
--rw-r--r-- 1 runner runner 11762032 Dec 15 09:05 coda-018.ipa
--rw-r--r-- 1 runner runner     2132 Dec 15 09:05 dl.log
--rw-r--r-- 1 runner runner      875 Dec 15 09:05 pack018.log
-drwxr-xr-x 3 runner runner     4096 Dec 15 09:05 plug54
-drwxr-xr-x 3 runner runner     4096 Dec 15 09:05 src018
-drwxr-xr-x 3 runner runner     4096 Dec 15 09:05 verify
+-rw-r--r-- 1 runner runner      917 Dec 15 09:08 3c303cd6-6e68-46a0-93e1-0cb77ccf0942.sh
+-rw-r--r-- 1 runner runner      515 Dec 15 09:08 80ad8c5a-b896-4e75-8a31-c7a543a016f3.sh
+-rw-r--r-- 1 runner runner      258 Dec 15 09:08 9b13ec84-f840-4512-afc9-8e65ddd90fa4.sh
+-rw-r--r-- 1 runner runner     1173 Dec 15 09:08 9f549df5-c9c3-4065-bb3a-ab9c3e41afdb.sh
+-rw-r--r-- 1 runner runner 12110203 Dec 15 09:08 Coda-0.1.8-beta1-Plugins.ipa
+drwxr-xr-x 2 runner runner     4096 Dec 15 09:08 _github_workflow
+drwxr-xr-x 2 runner runner     4096 Dec 15 09:08 _runner_file_commands
+-rw-r--r-- 1 runner runner 11634886 Dec 15 09:08 coda-017.ipa
+-rw-r--r-- 1 runner runner 11762032 Dec 15 09:08 coda-018.ipa
+-rw-r--r-- 1 runner runner     2288 Dec 15 09:08 dl.log
+-rw-r--r-- 1 runner runner      875 Dec 15 09:08 pack018.log
+drwxr-xr-x 3 runner runner     4096 Dec 15 09:08 plug54
+drwxr-xr-x 3 runner runner     4096 Dec 15 09:08 src018
+drwxr-xr-x 3 runner runner     4096 Dec 15 09:08 verify
 === dl.log ===
 --- curl 0.1.8 ---
   % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
                                  Dload  Upload  Total   Spent   Left   Speed
-  0      0   0      0   0      0      0      0                              0100      2 100      2   0      0      3      0                              0100      2 100      2   0      0      3      0                              0
-  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0           00:01              0  0 11.21M   0  63701   0      0  23913      0   08:11   00:02   08:09  30493 11 11.21M  11  1.24M   0      0 348.9k      0   00:32   00:03   00:29 413.9k 44 11.21M  44  4.95M   0      0  1.06M      0   00:10   00:04   00:06  1.21M 62 11.21M  62  6.99M   0      0  1.22M      0   00:09   00:05   00:04  1.36M 89 11.21M  89  9.99M   0      0  1.48M      0   00:07   00:06   00:01  1.97M100 11.21M 100 11.21M   0      0  1.55M      0   00:07   00:07          1.97M100 11.21M 100 11.21M   0      0  1.55M      0   00:07   00:07          1.97M100 11.21M 100 11.21M   0      0  1.55M      0   00:07   00:07          1.97M
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0           00:01              0100      2 100      2   0      0      1      0   00:02   00:01   00:01      1100      2 100      2   0      0      1      0   00:02   00:01   00:01      1
+  0      0   0      0   0      0      0      0           00:01              0  0      0   0      0   0      0      0      0           00:02              0  0      0   0      0   0      0      0      0           00:03              0  0      0   0      0   0      0      0      0           00:05              0  0 11.21M   0  96407   0      0  15832      0   12:22   00:06   12:16  22300  4 11.21M   4 494.1k   0      0  71377      0   02:44   00:07   02:37  95060 22 11.21M  22  2.51M   0      0 318.2k      0   00:36   00:08   00:28 484.4k100 11.21M 100 11.21M   0      0  1.24M      0   00:09   00:09         484.4k100 11.21M 100 11.21M   0      0  1.24M      0   00:09   00:09         484.4k100 11.21M 100 11.21M   0      0  1.24M      0   00:09   00:09         484.4k
 HTTP 200 size 11762032
--rw-r--r-- 1 runner runner 11762032 Dec 15 09:05 /home/runner/work/_temp/coda-018.ipa
+-rw-r--r-- 1 runner runner 11762032 Dec 15 09:08 /home/runner/work/_temp/coda-018.ipa
 --- curl 0.1.7 ---
   % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
                                  Dload  Upload  Total   Spent   Left   Speed
   0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
-  0      0   0      0   0      0      0      0                              0100 11.09M 100 11.09M   0      0 19.46M      0                              0100 11.09M 100 11.09M   0      0 19.46M      0                              0100 11.09M 100 11.09M   0      0 19.46M      0                              0
-HTTP 200 size 11635043
--rw-r--r-- 1 runner runner 11635043 Dec 15 09:05 /home/runner/work/_temp/coda-017.ipa
+  0      0   0      0   0      0      0      0                              0 95 11.09M  95 10.58M   0      0  7.25M      0   00:01   00:01         10.58M100 11.09M 100 11.09M   0      0  7.18M      0   00:01   00:01         10.58M100 11.09M 100 11.09M   0      0  7.18M      0   00:01   00:01         10.58M100 11.09M 100 11.09M   0      0  7.18M      0   00:01   00:01         10.58M
+HTTP 200 size 11634886
+-rw-r--r-- 1 runner runner 11634886 Dec 15 09:08 /home/runner/work/_temp/coda-017.ipa
 === pack018.log ===
 注入 Frameworks/CodaPluginShelf.dylib 179896 B
 注入 Frameworks/CodaAutoPlay.dylib 72680 B
@@ -45,4 +45,4 @@ HTTP 200 size 11635043
   LC_LOAD_DYLIB <- @executable_path/CodaLyrics.dylib
 Info.plist: 版本 0.1.8-beta1 构建 109
 删除旧 _CodeSignature（内容已改，交给侧载工具重签）
-ipa /home/runner/work/_temp/Coda-0.1.8-beta1-Plugins.ipa 12110358
+ipa /home/runner/work/_temp/Coda-0.1.8-beta1-Plugins.ipa 12110203
