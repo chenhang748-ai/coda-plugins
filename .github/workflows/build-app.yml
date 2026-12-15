@@ -47,6 +47,9 @@ jobs:
       - name: 收纳容忍「名字带版本号」的 dylib
         run: python3 Scripts/patch_shelf_dylib_lookup.py Sources/Shelf/CodaPluginShelf.m
 
+      - name: 收纳 2.52：不列未安装插件、圆形封面给开关
+        run: python3 Scripts/patch_shelf_extras.py Sources/Shelf/CodaPluginShelf.m
+
       - name: 编译插件 dylib 与 appex
         run: |
           set -o pipefail
@@ -92,29 +95,31 @@ jobs:
           ls -l build/*.dylib || true
 
       - name: 自编译 CodaTweak（底栏封面改正圆）
-        continue-on-error: true
         run: |
-          # 上游只发编好的 dylib，方框问题只能改源码再自己编。
-          # 拉的是 v1.33 这个 tag，和包里原本的版本一致，只动了封面样式。
+          # 上游发布的是编好的 dylib，方框问题只能改源码再自己编。
+          # 打的是 v1.33 这个 tag，和包里原本的版本一致，只动了封面样式。
           set -uo pipefail
           rm -rf codatweak-src
           if ! git clone --depth 1 --branch v1.33 https://github.com/meizijiu-18/CodaTweak codatweak-src; then
-            echo "::warning::CodaTweak 源码拉不下来，保留上游发布版"
-            exit 0
+            echo "::error::CodaTweak 源码拉不下来"
+            exit 1
           fi
           if ! python3 Scripts/patch_codatweak.py codatweak-src; then
-            echo "::warning::CodaTweak 补丁没打上，保留上游发布版"
-            exit 0
+            echo "::error::CodaTweak 补丁没打上"
+            exit 1
           fi
           if xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -dynamiclib \
               -install_name @executable_path/Frameworks/CodaTweak.dylib \
               -fobjc-arc -O2 -o "$RUNNER_TEMP/CodaTweak.dylib" codatweak-src/src/CodaTweak.m \
               -framework UIKit -framework Foundation -framework CoreGraphics \
-              -framework QuartzCore -framework MediaPlayer -framework AVFoundation; then
+              -framework QuartzCore -framework MediaPlayer -framework AVFoundation \
+              > codatweak-build.log 2>&1; then
             mv -f "$RUNNER_TEMP/CodaTweak.dylib" build/CodaTweak.dylib
             echo "✔ CodaTweak 自编译完成：$(wc -c < build/CodaTweak.dylib) B"
           else
-            echo "::warning::CodaTweak 编译失败，保留上游发布版"
+            tail -n 60 codatweak-build.log
+            echo "::error::CodaTweak 自编译失败"
+            exit 1
           fi
 
       - name: 编译歌词增强
@@ -183,11 +188,13 @@ jobs:
           {
             echo "=== run $GITHUB_RUN_ID commit $GITHUB_SHA $(date -u +%H:%M:%S) ==="
             echo "=== 错误摘要 ==="
-            grep -hE "error:|fatal error|Error [0-9]+$|BUILD FAILED|The following build commands failed" plugin-build.log "$RUNNER_TEMP/app.log" "$RUNNER_TEMP/pack.log" 2>/dev/null | head -n 60 || true
+            grep -hE "error:|fatal error|Error [0-9]+$|BUILD FAILED|The following build commands failed" plugin-build.log codatweak-build.log "$RUNNER_TEMP/app.log" "$RUNNER_TEMP/pack.log" 2>/dev/null | head -n 60 || true
             echo "=== plugin-build.log ==="
             tail -n 200 plugin-build.log 2>/dev/null || true
             echo "=== app.log ==="
             tail -n 200 "$RUNNER_TEMP/app.log" 2>/dev/null || true
+            echo "=== codatweak-build.log ==="
+            tail -n 80 codatweak-build.log 2>/dev/null || true
             echo "=== pack.log ==="
             tail -n 120 "$RUNNER_TEMP/pack.log" 2>/dev/null || true
           } > app-ci.log
