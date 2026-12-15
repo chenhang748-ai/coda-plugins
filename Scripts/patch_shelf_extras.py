@@ -59,6 +59,7 @@ else:
 ACCESSORY_FUNC = '''/// 开关行统一右侧容器：开关固定占 0–51，箭头固定占 57–66。
 /// 以前有设置页的行塞一个 73pt 的自定义容器、没有的直接挂 UISwitch，
 /// 两边的开关右边缘差十几点，列表里看着就是歪的。
+/// 注意：这是 C 函数，必须放在文件作用域，不能放进 @implementation。
 static UIView *CodaShelfSwitchAccessory(UISwitch *toggle, BOOL withChevron) {
     UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 66, 31)];
     toggle.frame = CGRectMake(0, 0, 51, 31);
@@ -73,17 +74,17 @@ static UIView *CodaShelfSwitchAccessory(UISwitch *toggle, BOOL withChevron) {
     [holder addSubview:chevron];
     return holder;
 }
-
 '''
 
-CELL_ANCHOR = "- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {"
+GLOBAL_ANCHOR = "static char CodaShelfKeyAssociation;"
 if "CodaShelfSwitchAccessory" in text:
     print("开关容器已统一，跳过")
-elif CELL_ANCHOR in text:
-    text = text.replace(CELL_ANCHOR, ACCESSORY_FUNC + CELL_ANCHOR, 1)
-    print("已插入统一的开关容器")
+elif GLOBAL_ANCHOR in text:
+    # 必须放在文件作用域：@implementation 里面不能定义 C 函数。
+    text = text.replace(GLOBAL_ANCHOR, GLOBAL_ANCHOR + "\n\n" + ACCESSORY_FUNC, 1)
+    print("已插入统一的开关容器（文件作用域）")
 else:
-    print("没找到 cellForRowAtIndexPath，跳过开关容器")
+    print("没找到 CodaShelfKeyAssociation，跳过开关容器")
 
 OLD_ENABLE = '''        if (row.pluginKey.length > 0) {
             // 这个插件还有设置页：开关右边挂一个箭头，点行进去，开关本身照旧可点。
