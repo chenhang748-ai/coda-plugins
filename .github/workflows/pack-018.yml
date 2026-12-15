@@ -3,13 +3,17 @@ name: pack-018
 on:
   workflow_dispatch:
   # 等 0.1.7 那条流水线出包成功后再跑，不然拿不到最新的 v56 插件包。
-  #{（自动触发，不跟 push，避免和 build-app 并发）}
+  # 不跟 push 触发，避免和 build-app 并发抢同一个 release。
   workflow_run:
     workflows: ["build-app"]
     types: [completed]
 
 permissions:
   contents: write
+
+concurrency:
+  group: pack-018
+  cancel-in-progress: false
 
 jobs:
   pack:
@@ -49,6 +53,8 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           rm -rf verify && mkdir verify && cd verify
+          unzip -q ../Coda-0.1.7-Shortcuts-v56.ipa 2>/dev/null || true
+          rm -rf Payload
           unzip -q ../Coda-0.1.8-beta1-Plugins.ipa
           APP=Payload/Coda.app
           test -f "$APP/CodaIOS"
@@ -61,21 +67,9 @@ jobs:
           test ! -f "$APP/Frameworks/CodaAudioFX.dylib"
           test -d "$APP/PlugIns/CodaPluginsLiveActivity.appex"
           strings -a "$APP/Frameworks/CodaPluginShelf.dylib" | grep -q 'CodaVer|Shelf|2.49'
-          if strings -a "$APP/Frameworks/CodaPluginShelf.dylib" | grep -q '动态封面'; then
-            echo "::error::收纳页里还残留动态封面条目"
-            exit 1
-          fi
-          if ! strings -a "$APP/Frameworks/CodaPluginShelf.dylib" | grep -q '随整包发布'; then
-            echo "::error::检测更新页没改成随整包发布"
-            exit 1
-          fi
-          python3 - <<'PY'
-          import plistlib
-          d = plistlib.load(open("Payload/Coda.app/Info.plist", "rb"))
-          assert d["NSSupportsLiveActivities"] is True
-          assert d["CFBundleVersion"] == "109"
-          print("plist ok", d["CFBundleShortVersionString"], d["CFBundleVersion"])
-          PY
+          # 中文在 Mach-O 里是 UTF-16，strings 看不见，用 python 直接比字节。
+          python3 -c "d=open('$APP/Frameworks/CodaPluginShelf.dylib','rb').read();assert '随整包发布'.encode('utf-16-le') in d,'检测更新页没改成随整包发布';assert '动态封面'.encode('utf-16-le') not in d,'收纳页里还残留动态封面条目';print('shelf 文案校验通过')"
+          python3 -c "import plistlib;d=plistlib.load(open('$APP/Info.plist','rb'));assert d['NSSupportsLiveActivities'] is True;assert d['CFBundleVersion']=='109';print('plist ok',d['CFBundleShortVersionString'],d['CFBundleVersion'])"
           echo 校验通过
 
       - name: 发布
@@ -91,6 +85,7 @@ jobs:
           - 官方 0.1.7 源码编译，六条快捷指令齐全（播放 / 暂停 / 播放暂停 / 播放我喜欢的音乐 / 播放每日推荐 / 播放猜你喜欢）
           - 插件：插件收纳 2.49、自动播放、圆形封面、灵动岛、CodaTweak 1.33、歌词增强 1.76
           - 版本 0.1.7，构建号 108
+          - 检测更新页里插件收纳一行固定显示「随整包发布」，不再把仓库 tag 当版本号
 
           ### Coda-0.1.8-beta1-Plugins.ipa
           - 官方只发了 ipa，没有 0.1.8 源码，因此在官方包上做二进制注入

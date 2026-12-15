@@ -6,6 +6,7 @@
 「最新 vplugins-0.1.8beta1」。这里给这几行换成固定文案「随整包发布」，不联网比对。
 
 构建时在编译 CodaPluginShelf.dylib 之前跑一次，只改 runner 上的工作区文件。
+说明见 README 的「检测更新页」一节。
 """
 import sys
 
