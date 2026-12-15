@@ -4,7 +4,7 @@ import MediaPlayer
 import UIKit
 
 // 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.1"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.2"
 
 /// 宿主进程里的实时活动控制器。
 ///
@@ -22,6 +22,8 @@ final class CodaLiveActivityController {
     private var lastSubtitle = ""
     private var lastPlaying = false
     private var lastArtworkBase64: String?
+    private var pushedArtworkBase64: String?
+    private var artworkTick = 0
     private var emptyTicks = 0
     private var started = false
 
@@ -86,35 +88,102 @@ final class CodaLiveActivityController {
         emptyTicks = 0
 
         let shownSubtitle = subtitle.isEmpty ? "Coda" : subtitle
-        if title != lastTitle || activity == nil {
-            lastArtworkBase64 = Self.artworkBase64(from: info)
+        let titleChanged = title != lastTitle
+
+        // 封面：还没有就每秒重试，已经有了就每 3 秒刷一次（换歌时立刻重取）。
+        // 以前只在「标题变了」时取一次，首次拿不到就一直是音符图标。
+        artworkTick += 1
+        if titleChanged || lastArtworkBase64 == nil || artworkTick % 3 == 0 {
+            if let artwork = Self.artworkBase64(from: info) {
+                lastArtworkBase64 = artwork
+            } else if titleChanged {
+                lastArtworkBase64 = nil
+            }
         }
+
+        let duration = (info?[MPMediaItemPropertyPlaybackDuration] as? NSNumber)?.doubleValue ?? 0
+        let elapsed = (info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? NSNumber)?.doubleValue ?? 0
+
         if activity == nil {
-            request(title: title, subtitle: shownSubtitle, playing: playing)
-        } else if title != lastTitle || shownSubtitle != lastSubtitle || playing != lastPlaying {
-            update(title: title, subtitle: shownSubtitle, playing: playing)
+            request(title: title, subtitle: shownSubtitle, playing: playing,
+                    duration: duration, elapsed: elapsed)
+            return
+        }
+
+        let changed = titleChanged
+            || shownSubtitle != lastSubtitle
+            || playing != lastPlaying
+            || lastArtworkBase64 != pushedArtworkBase64
+        if changed {
+            update(title: title, subtitle: shownSubtitle, playing: playing,
+                   duration: duration, elapsed: elapsed)
         }
     }
 
     // MARK: - ActivityKit
 
-    /// 把 now-playing 的封面压成 64×64 JPEG，再 base64 传给卡片；太大就放弃。
+    /// 把 now-playing 的封面压成 48×48 JPEG，再 base64 传给卡片。
+    /// 卡片内容有 4KB 左右的限制，所以先按质量 0.5 压；还是太长就再降一档。
     private static func artworkBase64(from info: [String: Any]?) -> String? {
-        guard let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork,
-              let image = artwork.image(at: CGSize(width: 64, height: 64)) else { return nil }
-        guard let data = image.jpegData(compressionQuality: 0.6), data.count <= 12_000 else { return nil }
-        return data.base64EncodedString()
+        guard let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork else { return nil }
+        // 有的 requestHandler 只认某些尺寸，小图要不到就换大图再缩。
+        let requests: [CGSize] = [CGSize(width: 48, height: 48),
+                                  CGSize(width: 256, height: 256),
+                                  CGSize(width: 1024, height: 1024)]
+        var image: UIImage?
+        for size in requests {
+            if let got = artwork.image(at: size) {
+                image = got
+                break
+            }
+        }
+        guard let source = image else { return nil }
+        let target = CodaLiveActivityController.square(source, side: 48)
+        for quality in [0.5, 0.35, 0.25] as [CGFloat] {
+            guard let data = target.jpegData(compressionQuality: quality) else { continue }
+            let encoded = data.base64EncodedString()
+            if encoded.count <= 2_600 { return encoded }
+        }
+        return nil
     }
 
-    private func request(title: String, subtitle: String, playing: Bool) {
+    /// 裁成正方形并缩到 side×side，避免把 1024 的大图直接编码。
+    private static func square(_ image: UIImage, side: CGFloat) -> UIImage {
+        let size = CGSize(width: side, height: side)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        return renderer.image { _ in
+            let from = image.size
+            guard from.width > 0, from.height > 0 else { return }
+            let scale = max(size.width / from.width, size.height / from.height)
+            let draw = CGRect(x: (size.width - from.width * scale) / 2,
+                              y: (size.height - from.height * scale) / 2,
+                              width: from.width * scale,
+                              height: from.height * scale)
+            image.draw(in: draw)
+        }
+    }
+
+    private func state(title: String, subtitle: String, playing: Bool,
+                       duration: Double, elapsed: Double) -> CodaPluginsActivityAttributesV2.ContentState {
+        CodaPluginsActivityAttributesV2.ContentState(
+            title: title,
+            subtitle: subtitle,
+            isPlaying: playing,
+            artworkBase64: lastArtworkBase64,
+            duration: duration,
+            elapsed: elapsed,
+            timestamp: Date()
+        )
+    }
+
+    private func request(title: String, subtitle: String, playing: Bool,
+                         duration: Double, elapsed: Double) {
         let attributes = CodaPluginsActivityAttributesV2(appName: "Coda")
         let content = ActivityContent(
-            state: CodaPluginsActivityAttributesV2.ContentState(
-                title: title,
-                subtitle: subtitle,
-                isPlaying: playing,
-                artworkBase64: lastArtworkBase64
-            ),
+            state: state(title: title, subtitle: subtitle, playing: playing,
+                         duration: duration, elapsed: elapsed),
             staleDate: nil
         )
         do {
@@ -122,6 +191,7 @@ final class CodaLiveActivityController {
             lastTitle = title
             lastSubtitle = subtitle
             lastPlaying = playing
+            pushedArtworkBase64 = lastArtworkBase64
             NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@", title)
         } catch {
             activity = nil
@@ -129,18 +199,16 @@ final class CodaLiveActivityController {
         }
     }
 
-    private func update(title: String, subtitle: String, playing: Bool) {
+    private func update(title: String, subtitle: String, playing: Bool,
+                        duration: Double, elapsed: Double) {
         guard let activity else { return }
         lastTitle = title
         lastSubtitle = subtitle
         lastPlaying = playing
+        pushedArtworkBase64 = lastArtworkBase64
         let content = ActivityContent(
-            state: CodaPluginsActivityAttributesV2.ContentState(
-                title: title,
-                subtitle: subtitle,
-                isPlaying: playing,
-                artworkBase64: lastArtworkBase64
-            ),
+            state: state(title: title, subtitle: subtitle, playing: playing,
+                         duration: duration, elapsed: elapsed),
             staleDate: nil
         )
         Task {
@@ -153,6 +221,7 @@ final class CodaLiveActivityController {
         lastTitle = ""
         lastSubtitle = ""
         lastPlaying = false
+        pushedArtworkBase64 = nil
         if let activity {
             self.activity = nil
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
