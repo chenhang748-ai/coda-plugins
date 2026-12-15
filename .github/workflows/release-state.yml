@@ -14,22 +14,30 @@ jobs:
   fix:
     runs-on: ubuntu-latest
     steps:
-      - name: 把未经确认的版本改成预发布
+      - uses: actions/checkout@v4
+
+      - name: 改发布状态并留日志
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
           REPO="${{ github.repository }}"
-          for tag in v2.49 v2.50; do
-            if gh api -X PATCH "repos/$REPO/releases/tags/$tag" -F prerelease=true -f make_latest=false > /dev/null; then
-              echo "$tag → 预发布"
-            else
-              echo "$tag 改不了，看看是不是不存在"
-            fi
-          done
-          if gh api -X PATCH "repos/$REPO/releases/tags/v2.46" -F prerelease=false -f make_latest=true > /dev/null; then
-            echo "v2.46 → 正式版"
-          else
-            echo "v2.46 改不了"
-          fi
-          gh release list --limit 10
+          {
+            date -u
+            echo "=== 当前 ==="
+            gh release list --limit 10 || true
+            for tag in v2.49 v2.50; do
+              echo "=== $tag 改预发布 ==="
+              gh api -X PATCH "repos/$REPO/releases/tags/$tag" -F prerelease=true -f make_latest=false || true
+            done
+            echo "=== v2.46 改正式 ==="
+            gh api -X PATCH "repos/$REPO/releases/tags/v2.46" -F prerelease=false -f make_latest=true || true
+            echo "=== 改完 ==="
+            gh release list --limit 10 || true
+          } > release-state.log 2>&1
+          tail -n 40 release-state.log
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add release-state.log
+          git commit -m "ci: 发布状态日志 [skip ci]" || true
+          git push origin HEAD:main || echo "日志推送失败"
