@@ -4,7 +4,7 @@ import MediaPlayer
 import UIKit
 
 // 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.5"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.6"
 
 // CodaArtworkCapture.m 里提供的两个函数：直接问 Coda 建好的 MPMediaItemArtwork 要原图。
 @_silgen_name("CodaArtworkCapturedImage")
@@ -158,7 +158,7 @@ final class CodaLiveActivityController {
         }
 
         // 声纹相位每拍都变（播放时每秒一次），驱动卡片上的柱状波形跳动。
-        if playing { wavePhase = (wavePhase + 1) % 4 }
+        if playing { wavePhase = (wavePhase + 1) % 8 }
         let phaseChanged = playing && wavePhase != pushedWavePhase
         // 系统偶发限流/丢更新时，lastTitle 已经变过就不会再重发，歌词会停在上一句；
         // 每 4 秒兜底重推一次完整状态。
@@ -179,7 +179,7 @@ final class CodaLiveActivityController {
 
     /// 封面优先用捕到的 Coda 封面原图（方形），取不到再读 nowPlayingInfo。
     private static func artworkImage(from info: [String: Any]?) -> UIImage? {
-        // 先用捕获到的原图（方形、没被其他插件的圆形化处理过），卡片里自己裁圆角方形。
+        // 先用捕获到的原图（方形、没被其他插件的圆形化处理过），卡片里自己裁。
         if let raw = codaArtworkCapturedImage(1024) {
             let image = Unmanaged<UIImage>.fromOpaque(raw).takeUnretainedValue()
             if image.size.width > 0, image.size.height > 0 { return image }
@@ -199,17 +199,17 @@ final class CodaLiveActivityController {
     }
 
     /// 把封面裁成正方形再压成小 JPEG，base64 后传给卡片。
-    /// 卡片状态有 4KB 左右的限制，从 64×64 起逐档缩图降质，base64 不超过 2000 字符。
+    /// 卡片状态上限约 4KB：从 128px 起逐档缩图降质，base64 不超过 3300 字符，尽量保住清晰度。
     private static func artworkBase64(from info: [String: Any]?) -> String? {
         guard let source = artworkImage(from: info) else { return nil }
-        let sides: [CGFloat] = [64, 56, 48, 40, 32]
-        let qualities: [CGFloat] = [0.5, 0.35, 0.25, 0.15]
+        let sides: [CGFloat] = [128, 112, 96, 84, 72, 64, 56, 48]
+        let qualities: [CGFloat] = [0.5, 0.4, 0.32, 0.25, 0.18, 0.12]
         for side in sides {
             let target = square(source, side: side)
             for quality in qualities {
                 guard let data = target.jpegData(compressionQuality: quality) else { continue }
                 let encoded = data.base64EncodedString()
-                if encoded.count <= 2_000 { return encoded }
+                if encoded.count <= 3_300 { return encoded }
             }
         }
         return nil
@@ -280,8 +280,8 @@ final class CodaLiveActivityController {
         pushedWavePhase = wavePhase
         var contentState = state(title: title, subtitle: subtitle, playing: playing,
                                  duration: duration, elapsed: elapsed)
-        // 卡片状态整包不能超过 4KB：超了宁可不带封面，也别让整次更新被系统丢掉。
-        if let encoded = try? JSONEncoder().encode(contentState), encoded.count > 3_600 {
+        // 卡片状态整包不能超过 4KB（留 100 字节余量）：超了宁可不带封面，也别让整次更新被系统丢掉。
+        if let encoded = try? JSONEncoder().encode(contentState), encoded.count > 3_900 {
             contentState.artworkBase64 = nil
         }
         let content = ActivityContent(state: contentState, staleDate: nil)
