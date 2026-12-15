@@ -28,10 +28,20 @@ jobs:
             gh release list --limit 10 || true
             for tag in v2.49 v2.50; do
               echo "=== $tag 改预发布 ==="
-              gh api -X PATCH "repos/$REPO/releases/tags/$tag" -F prerelease=true -f make_latest=false || true
+              ID=$(gh api "repos/$REPO/releases/tags/$tag" --jq .id 2>/dev/null || true)
+              if [ -n "${ID:-}" ]; then
+                gh api -X PATCH "repos/$REPO/releases/$ID" -F prerelease=true -f make_latest=false || true
+              else
+                echo "拿不到 $tag 的 id"
+              fi
             done
+            ID46=$(gh api "repos/$REPO/releases/tags/v2.46" --jq .id 2>/dev/null || true)
             echo "=== v2.46 改正式 ==="
-            gh api -X PATCH "repos/$REPO/releases/tags/v2.46" -F prerelease=false -f make_latest=true || true
+            if [ -n "${ID46:-}" ]; then
+              gh api -X PATCH "repos/$REPO/releases/$ID46" -F prerelease=false -f make_latest=true || true
+            else
+              echo "拿不到 v2.46 的 id"
+            fi
             echo "=== 改完 ==="
             gh release list --limit 10 || true
           } > release-state.log 2>&1
