@@ -15,10 +15,11 @@
 //
 //  第二个作用：有些底栏（例如 CodaTweak 的 Safari 风格）会给封面套一层方形
 //  玻璃底，封面圆了、外面的方框还在。这里定时扫一遍窗口底部，把「正方形、
-//  尺寸像封面」的图层改成圆形。开关 RoundDockArtwork，默认开。
+//  尺寸像封面」的图层改成圆形。
 //
 //  开关都在 Documents/CodaPlugins.plist：
-//    RoundNowPlayingArtwork   系统封面的总开关，默认 YES
+//    RoundEnabled             总开关（收纳页那个），默认 YES
+//    RoundNowPlayingArtwork   系统封面的开关，默认 YES
 //    RoundArtworkMaxSize      多大的请求才算“小图”，默认 200
 //    RoundDockArtwork         底栏方形底圆角化，默认 YES
 //
@@ -29,7 +30,7 @@
 #import <objc/runtime.h>
 
 // 插件自己的版本标识，收纳页按 "CodaVer|ArtRound|" 前缀从这里读，改了功能才动它。
-static NSString *const CodaArtRoundVersionMark = @"CodaVer|ArtRound|1.1";
+static NSString *const CodaArtRoundVersionMark = @"CodaVer|ArtRound|1.2";
 
 static void *CodaArtRoundCacheKey = &CodaArtRoundCacheKey;
 
@@ -65,11 +66,14 @@ static double CodaArtRoundDouble(NSString *key, double fallback) {
     return fallback;
 }
 
+/// 总开关：收纳页那个开关写的就是 RoundEnabled，关掉后两部分一起停。
 static BOOL CodaArtRoundEnabled(void) {
+    if (!CodaArtRoundBool(@"RoundEnabled", YES)) return NO;
     return CodaArtRoundBool(@"RoundNowPlayingArtwork", YES);
 }
 
 static BOOL CodaArtRoundDockEnabled(void) {
+    if (!CodaArtRoundBool(@"RoundEnabled", YES)) return NO;
     return CodaArtRoundBool(@"RoundDockArtwork", YES);
 }
 
