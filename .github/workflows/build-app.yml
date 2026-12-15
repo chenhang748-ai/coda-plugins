@@ -87,7 +87,18 @@ jobs:
 
       - name: 编译歌词增强
         run: |
-          git clone --depth 1 https://github.com/GJY1026/coda-lyrics lyrics-src
+          set -o pipefail
+          ok=0
+          for i in 1 2 3; do
+            rm -rf lyrics-src
+            if git clone --depth 1 https://github.com/GJY1026/coda-lyrics lyrics-src; then ok=1; break; fi
+            echo "::warning::歌词仓库克隆失败，第 $i 次，5 秒后重试"
+            sleep 5
+          done
+          if [ "$ok" != "1" ]; then
+            echo "歌词仓库拉不下来，本次跳过歌词增强"
+            exit 0
+          fi
           cd lyrics-src
           chmod +x build.sh
           ./build.sh dev
@@ -96,7 +107,7 @@ jobs:
       - name: 取 0.1.7 源码并追加快捷指令
         run: |
           set -euo pipefail
-          curl -sL -o "$RUNNER_TEMP/src.zip" "https://github.com/Wow-CaiCai/Coda/archive/refs/tags/${CODA_TAG}.zip"
+          curl -sL --retry 3 -o "$RUNNER_TEMP/src.zip" "https://github.com/Wow-CaiCai/Coda/archive/refs/tags/${CODA_TAG}.zip"
           unzip -q "$RUNNER_TEMP/src.zip" -d "$RUNNER_TEMP"
           SRC="$RUNNER_TEMP/Coda-0.1.7"
           mkdir -p "$SRC/Sources/Coda/Core/AppIntents"
@@ -134,6 +145,8 @@ jobs:
 
       - name: 记录失败日志
         if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           {
             echo "=== run $GITHUB_RUN_ID commit $GITHUB_SHA $(date -u +%H:%M:%S) ==="
@@ -149,6 +162,16 @@ jobs:
           git add app-ci.log
           git commit -m "ci: 应用构建日志 [skip ci]" || true
           git push origin HEAD:main || echo "日志推送失败"
+          # Actions 的原始日志要登录才看得到，顺手把摘要发到 ci-log 预览版，匿名也能读。
+          {
+            printf 'run %s · commit %s · %s\n\n```\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$(date -u +%H:%M:%S)"
+            tail -n 250 app-ci.log
+            printf '\n```\n'
+          } > "$RUNNER_TEMP/ci-body.md"
+          gh release delete ci-log -y --cleanup-tag >/dev/null 2>&1 || true
+          gh release create ci-log --title "CI 失败日志" --prerelease \
+            --notes-file "$RUNNER_TEMP/ci-body.md" >/dev/null 2>&1 \
+            || echo "::warning::失败日志发到 release 也失败了"
 
       - uses: actions/upload-artifact@v4
         if: success()
