@@ -28,7 +28,7 @@ struct CodaPluginsLiveActivityWidget: Widget {
                     // 展开态里 .widgetURL 不一定被系统采用（点空白只收起），
                     // 所以封面和歌曲信息各包一层显式 Link，点它们直接回 Coda。
                     CodaOpenLink(url: codaOpenURL) {
-                        CircleArtwork(base64: context.state.artworkBase64, size: 48)
+                        ArtworkBox(base64: context.state.artworkBase64, size: 54)
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
@@ -48,35 +48,38 @@ struct CodaPluginsLiveActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     CodaOpenLink(url: codaOpenURL) {
-                        Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
-                            .font(.body)
+                        EqualizerBars(playing: context.state.isPlaying,
+                                      phase: context.state.wavePhase,
+                                      height: 20)
                             .frame(width: 40, height: 40)
                             .contentShape(Rectangle())
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 10) {
                         CodaOpenLink(url: codaOpenURL) {
-                            PlaybackProgress(state: context.state)
+                            ProgressRow(state: context.state)
                                 .frame(maxWidth: .infinity)
                                 .contentShape(Rectangle())
                         }
-                        TransportControls(state: context.state, spacing: 32, symbolSize: 20)
+                        TransportControls(state: context.state, spacing: 40, symbolSize: 22)
                     }
                 }
             } compactLeading: {
-                CircleArtwork(base64: context.state.artworkBase64, size: 20)
+                ArtworkBox(base64: context.state.artworkBase64, size: 24)
             } compactTrailing: {
-                Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
+                EqualizerBars(playing: context.state.isPlaying,
+                              phase: context.state.wavePhase,
+                              height: 16)
             } minimal: {
-                CircleArtwork(base64: context.state.artworkBase64, size: 16)
+                ArtworkBox(base64: context.state.artworkBase64, size: 20)
             }
             .widgetURL(codaOpenURL)
         }
     }
 }
 
-/// 灵动岛展开态里的跳转入口：iOS 17 起实时活动里的 Link 才可点，
+/// 灵动岛展开态 / 锁屏卡片里的跳转入口：iOS 17 起实时活动里的 Link 才可点，
 /// 旧系统直接渲染原内容（点击走系统默认行为）。没给 URL 时也只渲染原内容。
 struct CodaOpenLink<Content: View>: View {
     let url: URL?
@@ -97,10 +100,12 @@ struct CodaOpenLink<Content: View>: View {
     }
 }
 
-/// 圆形封面：有图就用图，没图退回音符，永远和容器保持同样的上下左边距。
-struct CircleArtwork: View {
+/// 封面：原版样式是圆角方形，不再是正圆。有图就用图，没图退回音符。
+struct ArtworkBox: View {
     let base64: String?
     let size: CGFloat
+
+    private var cornerRadius: CGFloat { max(4, size * 0.22) }
 
     var body: some View {
         Group {
@@ -119,30 +124,101 @@ struct CircleArtwork: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(Circle())
-        .contentShape(Circle())
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
 
-/// 进度条：播放中交给系统自己走（不在宿主里每秒 update，省电也不被限流），
-/// 暂停时按上次的播放位置画一条静态的。
-struct PlaybackProgress: View {
+/// 右侧声纹柱：播放时按宿主推送的 phase 每秒换一组柱高，看起来跟着音乐跳；
+/// 暂停时显示暂停图标（和原版卡片一致）。
+struct EqualizerBars: View {
+    let playing: Bool
+    let phase: Int
+    var height: CGFloat = 20
+
+    private static let patterns: [[CGFloat]] = [
+        [0.45, 1.00, 0.60, 0.85, 0.35],
+        [0.85, 0.50, 1.00, 0.45, 0.75],
+        [0.55, 0.80, 0.40, 1.00, 0.60],
+        [1.00, 0.55, 0.80, 0.50, 0.90],
+    ]
+
+    var body: some View {
+        Group {
+            if playing {
+                let ratios = Self.patterns[abs(phase) % Self.patterns.count]
+                let barWidth = max(2, height * 0.16)
+                HStack(alignment: .center, spacing: max(1.5, barWidth * 0.85)) {
+                    ForEach(0..<ratios.count, id: \.self) { index in
+                        Capsule(style: .continuous)
+                            .fill(Color.primary)
+                            .frame(width: barWidth, height: max(3, height * ratios[index]))
+                    }
+                }
+                .animation(.easeInOut(duration: 0.35), value: phase)
+            } else {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: height * 0.62, weight: .semibold))
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+/// 进度行：左边已播放、中间进度条、右边剩余，和原版卡片一致；
+/// 播放中用 Text(timerInterval:) + ProgressView(timerInterval:) 交给系统自己走，不振手。
+struct ProgressRow: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
+
+    static func format(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
 
     var body: some View {
         if state.duration > 0.5 {
             let start = state.timestamp.addingTimeInterval(-state.elapsed)
             let end = start.addingTimeInterval(state.duration)
-            Group {
-                if state.isPlaying {
-                    ProgressView(timerInterval: start...end, countsDown: false)
-                } else {
-                    ProgressView(value: min(max(state.elapsed, 0), state.duration),
-                                 total: state.duration)
+            let remaining = max(0, state.duration - state.elapsed)
+            HStack(spacing: 8) {
+                Group {
+                    if state.isPlaying {
+                        Text(timerInterval: start...end, countsDown: false)
+                    } else {
+                        Text(Self.format(state.elapsed))
+                    }
                 }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(minWidth: 30, alignment: .leading)
+
+                Group {
+                    if state.isPlaying {
+                        ProgressView(timerInterval: start...end, countsDown: false)
+                    } else {
+                        ProgressView(value: min(max(state.elapsed, 0), state.duration),
+                                     total: state.duration)
+                    }
+                }
+                .progressViewStyle(.linear)
+                .tint(.primary)
+
+                Group {
+                    if state.isPlaying {
+                        HStack(spacing: 0) {
+                            Text("-")
+                            Text(timerInterval: start...end, countsDown: true)
+                        }
+                    } else {
+                        Text("-" + Self.format(remaining))
+                    }
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(minWidth: 34, alignment: .trailing)
             }
-            .progressViewStyle(.linear)
-            .tint(.primary)
         }
     }
 }
@@ -150,7 +226,7 @@ struct PlaybackProgress: View {
 /// 上一首 / 播放暂停 / 下一首。iOS 17 起实时活动里的按钮才能直接调 App Intent。
 struct TransportControls: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
-    var spacing: CGFloat = 36
+    var spacing: CGFloat = 40
     var symbolSize: CGFloat = 22
 
     var body: some View {
@@ -164,7 +240,7 @@ struct TransportControls: View {
                 }
                 Button(intent: CodaLiveTogglePlayIntent()) {
                     Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: symbolSize + 4, weight: .medium))
+                        .font(.system(size: symbolSize + 2, weight: .medium))
                         .frame(width: 44, height: 40)
                         .contentShape(Rectangle())
                 }
@@ -186,12 +262,12 @@ private struct LockScreenCard: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             // 锁屏卡片的 .widgetURL 在真机上没反应，这里把封面、歌名、波形整块包成显式 Link，
             // 点这块区域直接打开 Coda。底部三个切歌按钮在 Link 外面，照旧走 App Intent。
             CodaOpenLink(url: codaOpenURL) {
                 HStack(spacing: 12) {
-                    CircleArtwork(base64: state.artworkBase64, size: 56)
+                    ArtworkBox(base64: state.artworkBase64, size: 56)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(state.title)
                             .font(.headline)
@@ -202,18 +278,19 @@ private struct LockScreenCard: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
-                    Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
-                        .font(.body)
+                    EqualizerBars(playing: state.isPlaying,
+                                  phase: state.wavePhase,
+                                  height: 20)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             CodaOpenLink(url: codaOpenURL) {
-                PlaybackProgress(state: state)
+                ProgressRow(state: state)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
             }
-            TransportControls(state: state)
+            TransportControls(state: state, spacing: 40, symbolSize: 22)
         }
         .padding(16)
     }

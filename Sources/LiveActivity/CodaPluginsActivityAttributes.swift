@@ -15,7 +15,7 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
         public var subtitle: String
         /// 是否正在播放，用来切换右侧波形 / 暂停图标。
         public var isPlaying: Bool
-        /// 当前歌曲封面（48×48 JPEG 的 base64）。空则回退成音符图标。
+        /// 当前歌曲封面（小 JPEG 的 base64）。空则回退成音符图标。
         public var artworkBase64: String?
         /// 歌曲总长度（秒），0 表示未知，进度条不显示。
         public var duration: Double
@@ -23,6 +23,8 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
         public var elapsed: Double
         /// 生成这条状态的时间点，用来把 elapsed 换算成绝对时间。
         public var timestamp: Date
+        /// 声纹柱动画相位：宿主播放时每秒 +1，卡片按相位换柱高，看起来像跟着音乐跳。
+        public var wavePhase: Int
 
         public init(title: String,
                     subtitle: String,
@@ -30,7 +32,8 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
                     artworkBase64: String? = nil,
                     duration: Double = 0,
                     elapsed: Double = 0,
-                    timestamp: Date = Date()) {
+                    timestamp: Date = Date(),
+                    wavePhase: Int = 0) {
             self.title = title
             self.subtitle = subtitle
             self.isPlaying = isPlaying
@@ -38,6 +41,7 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
             self.duration = duration
             self.elapsed = elapsed
             self.timestamp = timestamp
+            self.wavePhase = wavePhase
         }
     }
 
