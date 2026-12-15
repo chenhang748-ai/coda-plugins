@@ -8,8 +8,8 @@ Releases 里的 `plugins-0.1.8beta1` 一次带两个 ipa：
 
 | 文件 | 本体 | 构建号 | 快捷指令 | 做法 |
 | --- | --- | --- | --- | --- |
-| `Coda-0.1.7-Shortcuts-v55.ipa` | 官方 0.1.7 源码 | 107 | 六条齐全 | 源码编译后再注入，推荐日常用 |
-| `Coda-0.1.8-beta1-Plugins.ipa` | 官方 0.1.8-beta1 ipa | 108 | 没有 | 官方未公开 0.1.8 源码，只能二进制注入 |
+| `Coda-0.1.7-Shortcuts-v56.ipa` | 官方 0.1.7 源码 | 108 | 六条齐全 | 源码编译后再注入，推荐日常用 |
+| `Coda-0.1.8-beta1-Plugins.ipa` | 官方 0.1.8-beta1 ipa | 109 | 没有 | 官方未公开 0.1.8 源码，只能二进制注入 |
 
 两个包都没有签名，用 TrollStore / AltStore / SideStore / Sideloadly 重签安装；重签时保留 `PlugIns/` 里的扩展，别把 appex 丢了。
 
@@ -17,10 +17,10 @@ Releases 里的 `plugins-0.1.8beta1` 一次带两个 ipa：
 
 | 插件 | 版本 | 文件 | 位置 | 作用 |
 | --- | --- | --- | --- | --- |
-| **插件收纳** | 2.48 | `CodaPluginShelf.dylib` | `Frameworks/` | 设置页统一入口、插件列表、联网检测更新 |
+| **插件收纳** | 2.49 | `CodaPluginShelf.dylib` | `Frameworks/` | 设置页统一入口、插件列表、联网检测更新 |
 | **车机播放** | 1.0 | `CodaAutoPlay.dylib` | `Frameworks/` | 上车自动续播、蓝牙与车机路由切换时补播放 |
 | **灵动岛实时活动** | 1.1 | `CodaLiveActivity.dylib` | `Frameworks/` | 锁屏与灵动岛显示在播歌曲，点一下回 App |
-| **CodaTweak** | 1.32 | `CodaTweak.dylib` | `Frameworks/` | 多平台账号与播放增强、诊断页、更新检查 |
+| **CodaTweak** | 1.33 | `CodaTweak.dylib` | `Frameworks/` | 多平台账号与播放增强、诊断页、更新检查 |
 | **歌词增强** | 1.76 | `CodaLyrics.dylib` | App 根目录 | 七源歌词、AMLL 逐字、翻译与罗马音 |
 | **灵动岛扩展** | — | `CodaPluginsLiveActivity.appex` | `PlugIns/` | 灵动岛与锁屏卡片界面本体 |
 
@@ -36,6 +36,12 @@ Releases 里的 `plugins-0.1.8beta1` 一次带两个 ipa：
 
 这三个不只是不加载：dylib 不放进包，收纳页也不再列这三行。剥清单的逻辑在 `Scripts/strip_shelf_dynamic_cover.py`，构建时跑一次，仓库里的 `CodaPluginShelf.m` 保持原样。
 
+## 检测更新页
+
+插件收纳里的「检测更新」逐行联网比对上游 release：Coda 比 `Wow-CaiCai/Coda`，CodaTweak 比 `meizijiu-18/CodaTweak`，歌词增强比 `GJY1026/coda-lyrics`。
+
+插件收纳、车机播放、灵动岛三行都在本仓库，而本仓库的 release tag 是包名（`plugins-0.1.8beta1`、`build-latest`），不是版本号。把它们拿去跟 `releases/latest` 比只会显示成「最新 vplugins-0.1.8beta1」这种怪文，所以这三行固定显示「随整包发布」，不联网。补丁在 `Scripts/patch_shelf_update.py`，同样只在构建时改 runner 上的文件。
+
 ## 快捷指令
 
 六条：播放、暂停、播放暂停、播放我喜欢的音乐、播放每日推荐、播放猜你喜欢。
@@ -50,18 +56,19 @@ Releases 里的 `plugins-0.1.8beta1` 一次带两个 ipa：
 
 **`.github/workflows/build-app.yml`**（`macos-26` + Xcode 26.3）
 
-1. 跑 `Scripts/strip_shelf_dynamic_cover.py`，从收纳清单里剥掉动态封面那一行，并把收纳版本抬到 2.48
-2. `make all` 编译本仓库的 dylib 与 appex
-3. 问一次上游 latest，取 CodaTweak 最新 release
-4. 克隆歌词仓库（失败重试三次）并编译
-5. 下载官方 `v0.1.7` 源码，把 `AppIntents/` 下的桥接与六条 AppShortcut 追进去
-6. `Scripts/patch_ui.py` 打底栏圆形封面补丁
-7. `xcodebuild` 编未签名 App，`pack_ipa.py` 注入插件并打包
-8. 产物挂到 `build-latest` 预览版，失败时日志回写仓库
+1. 跑 `Scripts/strip_shelf_dynamic_cover.py`，从收纳清单里剥掉动态封面那一行，并把收纳版本抬到 2.49
+2. 跑 `Scripts/patch_shelf_update.py`，把检测更新页里自带插件那三行改成「随整包发布」
+3. `make all` 编译本仓库的 dylib 与 appex
+4. 问一次上游 latest，取 CodaTweak 最新 release
+5. 克隆歌词仓库（失败重试三次）并编译
+6. 下载官方 `v0.1.7` 源码，把 `AppIntents/` 下的桥接与六条 AppShortcut 追进去
+7. `Scripts/patch_ui.py` 打底栏圆形封面补丁
+8. `xcodebuild` 编未签名 App，`pack_ipa.py` 注入插件并打包
+9. 产物挂到 `build-latest` 预览版，失败时日志回写仓库
 
 **`.github/workflows/pack-018.yml`**（`ubuntu-latest`，等 build-app 成功后自动跑）
 
-下载官方 0.1.8-beta1 的 ipa 和最新的 0.1.7 包，由 `Scripts/build018.py` 做二进制注入：放 dylib、写 `LC_LOAD_DYLIB`、补 `NSSupportsLiveActivities` 与三个 URL scheme、构建号抬到 108、删掉失效的 `_CodeSignature`，然后校验包内结构，最后和 0.1.7 包一起发到 `plugins-0.1.8beta1`。
+下载官方 0.1.8-beta1 的 ipa 和最新的 0.1.7 包，由 `Scripts/build018.py` 做二进制注入：放 dylib、写 `LC_LOAD_DYLIB`、补 `NSSupportsLiveActivities` 与三个 URL scheme、构建号抬到 109、删掉失效的 `_CodeSignature`，然后校验包内结构（包括收纳里没有「动态封面」字样、检测更新页里带「随整包发布」），最后和 0.1.7 包一起发到 `plugins-0.1.8beta1`。
 
 每次构建都会重新问一遍上游 latest，所以第三方插件不会停在旧版本。
 
@@ -73,7 +80,8 @@ Sources/Shelf/           插件收纳
 Sources/AutoPlay/        车机播放
 Sources/LiveActivity/    实时活动宿主
 Sources/Widget/          灵动岛扩展
-Scripts/                 add_load_command / patch_plist / patch_ui / build018 / strip_shelf_dynamic_cover
+Scripts/                 add_load_command / patch_plist / patch_ui / build018
+                         strip_shelf_dynamic_cover / patch_shelf_update
 .github/workflows/       build-app（0.1.7）、pack-018（0.1.8）
 docs/                    技术说明与逆向分析
 ```
