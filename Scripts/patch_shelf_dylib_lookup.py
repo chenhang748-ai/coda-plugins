@@ -7,6 +7,8 @@
 3. 各家自己的字符串特征（CodaTweak v、LRCPlugin）
 4. 文件名去版本尾巴
 
+只列 Coda 插件：签名工具塞进来的 libsubstrate、LoadControl 这类直接跳过。
+
 元数据完整格式（除 id 外都可省）：
     CodaPluginInfo|id=codatweak|name=CodaTweak|version=1.33|repo=meizijiu-18/CodaTweak
 
@@ -159,6 +161,24 @@ static NSString *CodaShelfPluginIDFromData(NSData *data) {
     return nil;
 }
 
+/// 只认 Coda 插件：要么自己写了 id/版本标记，要么二进制里找得到 Coda。
+/// 签名工具塞进来的 libsubstrate、LoadControl 这类两样都没有。
+static BOOL CodaShelfLooksLikeCodaPlugin(NSData *data, NSString *file) {
+    NSString *lower = file.lowercaseString;
+    for (NSString *bad in @[@"libsubstrate", @"loadcontrol", @"libhooker", @"ellekit",
+                            @"substitute", @"tweakinjector", @"libblackjack", @"preferenceloader"]) {
+        if ([lower containsString:bad]) return NO;
+    }
+    if (CodaShelfMetaValue(data, @"id").length > 0) return YES;
+    if (CodaShelfMarkSegment(data).length > 0) return YES;
+    if (data.length > 0) {
+        NSRange range = NSMakeRange(0, data.length);
+        if ([data rangeOfData:[@"Coda" dataUsingEncoding:NSUTF8StringEncoding]
+                      options:0 range:range].location != NSNotFound) return YES;
+    }
+    return NO;
+}
+
 /// CodaTweak-v1.33 → CodaTweak。
 static NSString *CodaShelfNameFromFile(NSString *file) {
     NSString *stem = [file stringByDeletingPathExtension];
@@ -204,6 +224,8 @@ static NSArray *CodaShelfExtraPluginMetas(NSArray *listed) {
 
             NSString *path = [dir stringByAppendingPathComponent:file];
             NSData *data = [NSData dataWithContentsOfFile:path];
+            // 签名工具的注入框架/加载器不是 Coda 插件，不列。
+            if (!CodaShelfLooksLikeCodaPlugin(data, file)) continue;
             NSString *pluginID = CodaShelfPluginIDFromData(data) ?: CodaShelfNameFromFile(file).lowercaseString;
             [presentIDs addObject:pluginID];
 
