@@ -8,6 +8,7 @@
 构建时在编译 CodaPluginShelf.dylib 之前跑一次，只改 runner 上的工作区文件。
 说明见 README 的「检测更新页」一节。
 """
+# 2026-12-15：上一次构建因子没有拿到 macOS runner（容量不足）失败，重新触发。
 import sys
 
 PATH = sys.argv[1] if len(sys.argv) > 1 else "Sources/Shelf/CodaPluginShelf.m"
