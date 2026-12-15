@@ -4,7 +4,7 @@ import MediaPlayer
 import UIKit
 
 // 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.6"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.7"
 
 // CodaArtworkCapture.m 里提供的两个函数：直接问 Coda 建好的 MPMediaItemArtwork 要原图。
 @_silgen_name("CodaArtworkCapturedImage")
@@ -99,13 +99,22 @@ final class CodaLiveActivityController {
             return
         }
         tickCount += 1
-        let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+        let center = MPNowPlayingInfoCenter.default()
+        let info = center.nowPlayingInfo
         let rawTitle = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
         let rawSubtitle = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let subtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let rate = (info?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber)?.doubleValue ?? 0
-        let playing = rate > 0.01
+        // 暂停判定：优先看系统的 playbackState，暂停/停止都算没在播；
+        // 避免歌词插件回写 nowPlayingInfo 时残留的 playbackRate 让卡片以为还在播、进度条继续走。
+        let playbackState = center.playbackState
+        let playing: Bool
+        if playbackState == .paused || playbackState == .stopped {
+            playing = false
+        } else {
+            playing = rate > 0.01
+        }
 
         guard !title.isEmpty else {
             emptyTicks += 1
@@ -116,7 +125,7 @@ final class CodaLiveActivityController {
 
         let shownSubtitle = subtitle.isEmpty ? "Coda" : subtitle
         let titleChanged = title != lastTitle
-        let duration = (info?[MPMediaItemPropertyPlaybackDuration] as? NSNumber)?.doubleValue ?? 0
+        let duration = (info?[MPMediaItemPropertyDuration] as? NSNumber)?.doubleValue ?? 0
         let elapsed = (info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? NSNumber)?.doubleValue ?? 0
         let album = (info?[MPMediaItemPropertyAlbumTitle] as? String) ?? ""
 
@@ -179,7 +188,6 @@ final class CodaLiveActivityController {
 
     /// 封面优先用捕到的 Coda 封面原图（方形），取不到再读 nowPlayingInfo。
     private static func artworkImage(from info: [String: Any]?) -> UIImage? {
-        // 先用捕获到的原图（方形、没被其他插件的圆形化处理过），卡片里自己裁。
         if let raw = codaArtworkCapturedImage(1024) {
             let image = Unmanaged<UIImage>.fromOpaque(raw).takeUnretainedValue()
             if image.size.width > 0, image.size.height > 0 { return image }
