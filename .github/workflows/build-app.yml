@@ -14,11 +14,11 @@ on:
 permissions:
   contents: write
 
-# 一次只跑一个构建：并发跑会互相覆盖 build-latest 的资产，
-# 后结束的那个获胜，容易出现旧代码的包盖掉新包。
+# 一次只跑一个构建；新推送进来时取消排队中的旧构建，避免一次改多行代码就排一串
+# 过时的构建把新包拖很久。
 concurrency:
   group: build-app
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   PINNED_XCODE: /Applications/Xcode_26.3.app/Contents/Developer
@@ -53,7 +53,7 @@ jobs:
       - name: 收纳容忍「名字带版本号」的 dylib
         run: python3 Scripts/patch_shelf_dylib_lookup.py Sources/Shelf/CodaPluginShelf.m
 
-      - name: 收纳 2.52：不列未安装插件、圆形封面给开关、开关对齐
+      - name: 收纳 2.52：不列未安装插件、圆形封面给开关
         run: python3 Scripts/patch_shelf_extras.py Sources/Shelf/CodaPluginShelf.m
 
       - name: 编译插件 dylib 与 appex
@@ -100,14 +100,19 @@ jobs:
           cat build/plugin-sources.txt || true
           ls -l build/*.dylib || true
 
-      - name: 自编译 CodaTweak（封面改圆 + 收纳页开关 + 播放键图标统一）
+      - name: 自编译 CodaTweak（底栏封面改正圆）
         run: |
           # 上游发布的是编好的 dylib，方框问题只能改源码再自己编。
-          # 打的是 v1.33 这个 tag，和包里原本的版本一致。
+          # 每次构建都问一次上游最新的版本 tag（现在最新就是 v1.33）；
+          # 取不到就退回 v1.33。
           set -uo pipefail
           rm -rf codatweak-src
-          if ! git clone --depth 1 --branch v1.33 https://github.com/meizijiu-18/CodaTweak codatweak-src; then
-            echo "::error::CodaTweak 源码拉不下来"
+          TWEAK_TAG=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/meizijiu-18/CodaTweak 'v*' 2>/dev/null \
+            | head -n 1 | sed 's#.*refs/tags/##')
+          [ -n "$TWEAK_TAG" ] || TWEAK_TAG=v1.33
+          echo "CodaTweak 上游最新版本: $TWEAK_TAG"
+          if ! git clone --depth 1 --branch "$TWEAK_TAG" https://github.com/meizijiu-18/CodaTweak codatweak-src; then
+            echo "::error::CodaTweak 源码拉不下来（$TWEAK_TAG）"
             exit 1
           fi
           if ! python3 Scripts/patch_codatweak.py codatweak-src; then
