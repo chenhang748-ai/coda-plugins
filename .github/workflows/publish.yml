@@ -1,0 +1,109 @@
+name: publish
+
+# 把已经做好的两个包重新整理成 v2.xx 正式发布：
+# 不再重新下载官方 0.1.8，因为豆包 CDN 的临时链接会过期。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/publish.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 下载已有成品（0.1.7 v56 与 0.1.8 build 109）
+        run: |
+          set -euo pipefail
+          curl -4 -L --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/017.ipa" \
+            "https://github.com/lanrenwanji/coda-plugins/releases/download/plugins-0.1.8beta1/Coda-0.1.7-Shortcuts-v56.ipa"
+          curl -4 -L --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/018.ipa" \
+            "https://github.com/lanrenwanji/coda-plugins/releases/download/plugins-0.1.8beta1/Coda-0.1.8-beta1-Plugins.ipa"
+          ls -l "$RUNNER_TEMP"/*.ipa
+          test -s "$RUNNER_TEMP/017.ipa"
+          test -s "$RUNNER_TEMP/018.ipa"
+
+      - name: 解包并校验
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          rm -rf v017 v018 && mkdir v017 v018
+          (cd v017 && unzip -q ../017.ipa)
+          (cd v018 && unzip -q ../018.ipa)
+          A7="$RUNNER_TEMP/v017/Payload/CodaIOS.app"
+          A8="$RUNNER_TEMP/v018/Payload/Coda.app"
+          for n in CodaPluginShelf CodaAutoPlay CodaArtRound CodaLiveActivity CodaTweak; do
+            test -f "$A7/Frameworks/$n.dylib"
+            test -f "$A8/Frameworks/$n.dylib"
+          done
+          test -f "$A7/Metadata.appintents/extract.actionsdata"
+          strings -a "$A7/Frameworks/CodaPluginShelf.dylib" | grep -q 'CodaVer|Shelf|2.49'
+          python3 -c "import plistlib;d=plistlib.load(open('$A7/Info.plist','rb'));print('0.1.7',d['CFBundleShortVersionString'],d['CFBundleVersion'])"
+          python3 -c "import plistlib;d=plistlib.load(open('$A8/Info.plist','rb'));print('0.1.8',d['CFBundleShortVersionString'],d['CFBundleVersion'])"
+
+      - name: 整理零散资产
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          A7="$RUNNER_TEMP/v017/Payload/CodaIOS.app"
+          A8="$RUNNER_TEMP/v018/Payload/Coda.app"
+          OUT="$RUNNER_TEMP/assets"; rm -rf "$OUT"; mkdir -p "$OUT"
+          cp "$A8/Frameworks/CodaAutoPlay.dylib"     "$OUT/CodaAutoPlay-v1.0.dylib"
+          cp "$A8/Frameworks/CodaArtRound.dylib"     "$OUT/CodaArtRound-v1.0.dylib"
+          cp "$A8/Frameworks/CodaLiveActivity.dylib" "$OUT/CodaLiveActivity-v1.1.dylib"
+          cp "$A8/Frameworks/CodaTweak.dylib"        "$OUT/CodaTweak-v1.33.dylib"
+          cp "$A8/CodaLyrics.dylib"                  "$OUT/CodaLyrics-v1.76.dylib"
+          cp "$A8/Frameworks/CodaPluginShelf.dylib"  "$OUT/CodaPluginShelf-v2.49.dylib"
+          (cd "$A8/PlugIns" && zip -qr "$OUT/CodaPluginsLiveActivity.appex.zip" CodaPluginsLiveActivity.appex)
+          (cd "$A7" && zip -qr "$OUT/Metadata.appintents.zip" Metadata.appintents)
+          cp "$RUNNER_TEMP/017.ipa" "$RUNNER_TEMP/Coda-0.1.7-Plugins-v49.ipa"
+          cp "$RUNNER_TEMP/018.ipa" "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins-v49.ipa"
+          ls -l "$OUT" "$RUNNER_TEMP"/*.ipa
+
+      - name: 发布 v2.49
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### 底包"
+            echo ""
+            echo "0.1.7 那个包用官方 v0.1.7 正式版源码编译（build 108），六条快捷指令齐全；0.1.8 只有官方发的 ipa、没有源码，所以在官方包上做二进制注入（build 109）。0.1.8 的界面保持官方原样，底栏封面仍是圆角矩形。"
+            echo ""
+            echo "### 插件"
+            echo ""
+            echo "- 插件收纳 v2.49：检测更新里的「插件收纳」一行固定显示「随整包发布」，不再把仓库 tag 当版本号；收纳清单已去掉动态封面"
+            echo "- 车机播放 v1.0、灵动岛实时活动 v1.1，版本标识各自独立"
+            echo "- 圆形封面 v1.0：只把系统绘制的正在播放封面（灵动岛、锁屏、控制中心）裁成正圆"
+            echo "- CodaTweak v1.33、歌词增强 v1.76"
+            echo "- 不注入：动态封面、自动切歌、音效增强"
+            echo ""
+            echo "### 快捷指令"
+            echo ""
+            echo "0.1.7 包带六条：播放、暂停、播放暂停、播放我喜欢的音乐、播放每日推荐、播放猜你喜欢。0.1.8 包没有：AppIntents 必须编进主程序，官方 0.1.8 包里没有这份索引。"
+            echo ""
+            echo "### 已知问题"
+            echo ""
+            echo "- 0.1.8 的底栏封面无法变圆：界面形状在源码里，二进制注入碰不到"
+            echo "- 灵动岛收成极简态（只剩小圆点）时不支持点击，iOS 的硬限制"
+            echo "- 两个包的插件都按 0.1.7 编，在 0.1.8 上属实验性兼容"
+            echo ""
+            echo "### 安装"
+            echo ""
+            echo "IPA 都未签名，用侧载工具重签后安装；dylib 和 appex 供单独替换。"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release delete v2.49 -y --cleanup-tag || true
+          gh release create v2.49 \
+            "$RUNNER_TEMP/Coda-0.1.7-Plugins-v49.ipa" \
+            "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins-v49.ipa" \
+            "$RUNNER_TEMP"/assets/* \
+            --title "Coda 插件合集 v2.49" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+          # 正式版建好后，把包名式的那两个入口清掉，免得抢 Latest。
+          gh release delete plugins-0.1.8beta1 -y --cleanup-tag || true
