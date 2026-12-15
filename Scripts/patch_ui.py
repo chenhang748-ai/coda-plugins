@@ -6,8 +6,7 @@
    （iPad / Mac 的 DockedPlayerBar 走这个 modifier）
 2. Features/Player/PlayerBar.swift  DockedPlayerBar 左右内边距 16 → 12，和上下一致。
 3. Features/GlassTabBar.swift  iPhone 底栏迷你条 IOSMiniPlayerBar：
-   封面从圆角 7 改成正圆；左右内边距比上下多 2pt（非内联 8 / 内联 4，
-   上下 6 / 3），因为条是胶囊、左端圆弧会“吃掉”视觉间隙。
+   封面从圆角 7 改成正圆，左右内边距改成和上下同值（非内联 6 / 内联 3）。
 
 用法：python3 Scripts/patch_ui.py <Coda 源码根目录>
 """
@@ -47,7 +46,9 @@ NEW_MINI_CLIP = """                .clipShape(Circle())
 OLD_MINI_PAD = """        .padding(.horizontal, presentation.isInline ? 8 : 12)
         .padding(.vertical, presentation.isInline ? 3 : 6)"""
 
-NEW_MINI_PAD = """        .padding(.horizontal, presentation.isInline ? 4 : 8)
+NEW_MINI_PAD = """        // 左右内边距直接取和上下一样的值（非内联 6 / 内联 3），
+        // 圆形封面才会四面等距；以前写成 4 / 8，左边比上下宽 1-2pt。
+        .padding(.horizontal, presentation.isInline ? 3 : 6)
         .padding(.vertical, presentation.isInline ? 3 : 6)"""
 
 
@@ -79,7 +80,7 @@ def main() -> None:
 
     print("==> iPhone 底栏迷你条")
     patch(glass_tab, OLD_MINI_CLIP, NEW_MINI_CLIP, "封面改正圆（clip + mask 双保险）")
-    patch(glass_tab, OLD_MINI_PAD, NEW_MINI_PAD, "左右内边距对齐上下")
+    patch(glass_tab, OLD_MINI_PAD, NEW_MINI_PAD, "左右内边距对齐上下（6/3）")
     print("完成")
 
 
