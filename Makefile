@@ -105,4 +105,4 @@ widget:
 clean:
 	rm -rf $(BUILD) Sources/Widget/CodaPluginsWidget.xcodeproj
 
-# build trigger 2
+# build trigger 3
