@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""收纳页 2.52 的几处调整，放在 patch_shelf_dylib_lookup.py 之后跑。
+"""收纳页的几处调整，放在 patch_shelf_dylib_lookup.py 之后跑。
 
 1. 不再给「没装的插件」占一行：列表只列包里真实存在的插件。
-2. 圆形封面（CodaArtRound）从「包里的插件，只能看」改成带开关的一行，
-   开关写 CodaPlugins.plist 的 RoundEnabled。
-3. 开关行右侧统一容器：开关固定在 0–51、箭头固定在 57–66，
-   有没有设置页都用同一个宽度，所有行的开关严格对齐。
+2. 底栏圆形封面（CodaArtRound）改成带开关的一行：
+   名字「底栏圆形封面」、说明「把底部播放器封面改为圆形」，
+   开关写 CodaPlugins.plist 的 RoundEnabled；没有设置页，整行不跳转。
+3. 开关行右侧只放开关，去掉箭头（chevron），所有行的开关右边缘对齐。
 4. 关掉 CodaTweak / 歌词增强时提示需要重启（它们在启动时装 hook）。
 5. 实时活动那一行的说明跟上新功能（封面 + 切歌按钮）。
 
@@ -28,7 +28,7 @@ if START in text:
 else:
     print("没找到「未安装」补行，可能已经处理过")
 
-# —— 2. 圆形封面挂开关 ——
+# —— 2. 底栏圆形封面：改名、改介绍、挂开关、无设置页 ——
 OLD = '''            meta.repo = CodaShelfMetaValue(data, @"repo");
             meta.browseOnly = YES;
             meta.summary = meta.repo.length > 0
@@ -38,9 +38,13 @@ OLD = '''            meta.repo = CodaShelfMetaValue(data, @"repo");
 NEW = '''            meta.repo = CodaShelfMetaValue(data, @"repo");
             // 自带的功能插件也能一键关掉：开关直接写插件自己读的键。
             if ([pluginID isEqualToString:@"artround"]) {
+                meta.name = @"底栏圆形封面";
+                meta.key = @"底栏圆形封面";
+                meta.repo = @"lanrenwanji/coda-plugins";
                 meta.enableKey = @"RoundEnabled";
-                meta.browseOnly = NO;
-                meta.summary = @"把正在播放的封面改成圆形：灵动岛 / 锁屏的小图裁圆，底栏的方形封面底也一起圆掉";
+                // 没有自己的设置页：点行不跳转，只有右边一个开关。
+                meta.browseOnly = YES;
+                meta.summary = @"把底部播放器封面改为圆形";
             } else {
                 meta.browseOnly = YES;
                 meta.summary = meta.repo.length > 0
@@ -48,30 +52,22 @@ NEW = '''            meta.repo = CodaShelfMetaValue(data, @"repo");
                     : [NSString stringWithFormat:@"包里的插件（%@），收纳里没有它的设置页", file];
             }'''
 
-if NEW.splitlines()[2] in text:
-    print("圆形封面已有开关，跳过")
+if "把底部播放器封面改为圆形" in text:
+    print("底栏圆形封面已有开关，跳过")
 elif OLD in text:
     text = text.replace(OLD, NEW, 1)
-    print("圆形封面：已加开关（RoundEnabled）")
+    print("底栏圆形封面：已改名 / 改介绍 / 加开关（RoundEnabled）")
 else:
     print("没找到扩展插件那段的样式，跳过开关")
 
-# —— 3. 开关行右侧统一容器 ——
-ACCESSORY_FUNC = '''/// 开关行统一右侧容器：开关固定占 0–51，箭头固定占 57–66。
-/// 以前有设置页的行塞一个 73pt 的自定义容器、没有的直接挂 UISwitch，
-/// 两边的开关右边缘差十几点，列表里看着就是歪的。
+# —— 3. 开关行右侧只放开关，不要箭头 ——
+ACCESSORY_FUNC = '''/// 开关行统一右侧容器：只放开关（0–51），不再带箭头。
+/// 有设置页的行点整行仍可进入，但右侧不再显示 chevron。
 static UIView *CodaShelfSwitchAccessory(UISwitch *toggle, BOOL withChevron) {
-    UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 66, 31)];
+    (void)withChevron;
+    UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 51, 31)];
     toggle.frame = CGRectMake(0, 0, 51, 31);
     [holder addSubview:toggle];
-
-    UIImageView *chevron = [[UIImageView alloc] initWithImage:
-        [UIImage systemImageNamed:@"chevron.right"]];
-    chevron.tintColor = UIColor.tertiaryLabelColor;
-    chevron.contentMode = UIViewContentModeScaleAspectFit;
-    chevron.frame = CGRectMake(57, 9, 9, 14);
-    chevron.hidden = !withChevron;
-    [holder addSubview:chevron];
     return holder;
 }
 
@@ -79,11 +75,10 @@ static UIView *CodaShelfSwitchAccessory(UISwitch *toggle, BOOL withChevron) {
 
 CELL_ANCHOR = "static char CodaShelfKeyAssociation;"
 if "CodaShelfSwitchAccessory" in text:
-    print("开关容器已统一，跳过")
+    print("开关容器已存在（旧构建残留），跳过")
 elif CELL_ANCHOR in text:
-    # 必须放在文件作用域：@implementation 里面不能定义 C 函数。
     text = text.replace(CELL_ANCHOR, CELL_ANCHOR + "\n\n" + ACCESSORY_FUNC.rstrip() + "\n", 1)
-    print("已插入统一的开关容器")
+    print("已插入只含开关的容器")
 else:
     print("没找到 CodaShelfKeyAssociation，跳过开关容器")
 
@@ -105,15 +100,16 @@ OLD_ENABLE = '''        if (row.pluginKey.length > 0) {
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
         }'''
 
-NEW_ENABLE = '''        // 有没有设置页都用同一个右侧容器，各行开关严格对齐。
-        cell.accessoryView = CodaShelfSwitchAccessory(toggle, row.pluginKey.length > 0);
-        cell.selectionStyle = UITableViewCellSelectionStyleDefault;'''
+NEW_ENABLE = '''        // 只放开关，右侧不带箭头；没有设置页的行整行不可点。
+        cell.accessoryView = CodaShelfSwitchAccessory(toggle, NO);
+        cell.selectionStyle = row.pluginKey.length > 0
+            ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;'''
 
-if NEW_ENABLE.splitlines()[1] in text:
-    print("enableKey 行已用统一容器，跳过")
+if "只放开关，右侧不带箭头" in text:
+    print("enableKey 行已处理，跳过")
 elif OLD_ENABLE in text:
     text = text.replace(OLD_ENABLE, NEW_ENABLE, 1)
-    print("enableKey 行：改用统一容器")
+    print("enableKey 行：只放开关，去掉箭头")
 else:
     print("没找到 enableKey 行的开关布局，跳过")
 
@@ -122,16 +118,36 @@ OLD_PLUGIN = '''            [toggle addTarget:self action:@selector(pluginToggle
             cell.selectionStyle = UITableViewCellSelectionStyleNone;'''
 
 NEW_PLUGIN = '''            [toggle addTarget:self action:@selector(pluginToggleChanged:) forControlEvents:UIControlEventValueChanged];
-            cell.accessoryView = CodaShelfSwitchAccessory(toggle, YES);
+            cell.accessoryView = CodaShelfSwitchAccessory(toggle, NO);
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;'''
 
 if NEW_PLUGIN in text:
-    print("pluginKey 行已用统一容器，跳过")
+    print("pluginKey 行已处理，跳过")
 elif OLD_PLUGIN in text:
     text = text.replace(OLD_PLUGIN, NEW_PLUGIN, 1)
-    print("pluginKey 行：改用统一容器")
+    print("pluginKey 行：只放开关，去掉箭头")
 else:
     print("没找到 pluginKey 行的开关布局，跳过")
+
+# —— 3b. 带开关的行不挂仓库跳转 ——
+OLD_BROWSE = '''        if (meta.browseOnly) {
+            // 没有自己的设置页：点一下开作者仓库，别弹「没找到设置页」。
+            row.pluginKey = nil;
+            row.repoKey = meta.repo;
+        }'''
+NEW_BROWSE = '''        if (meta.browseOnly) {
+            // 没有自己的设置页：点一下开作者仓库，别弹「没找到设置页」。
+            // 带开关的行（底栏圆形封面）只有开关，不挂仓库跳转，点行不动。
+            row.pluginKey = nil;
+            row.repoKey = meta.enableKey.length > 0 ? nil : meta.repo;
+        }'''
+if "带开关的行（底栏圆形封面）只有开关" in text:
+    print("browseOnly 行已处理，跳过")
+elif OLD_BROWSE in text:
+    text = text.replace(OLD_BROWSE, NEW_BROWSE, 1)
+    print("browseOnly 行：带开关的不再跳仓库")
+else:
+    print("没找到 browseOnly 的 rebuild 片段，跳过")
 
 # —— 4. 关掉这两个插件要重启才生效，提示一下 ——
 OLD_ALERT = '''    if (!sender.isOn) {
