@@ -4,7 +4,7 @@ import MediaPlayer
 import UIKit
 
 // 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.4"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.5"
 
 // CodaArtworkCapture.m 里提供的两个函数：直接问 Coda 建好的 MPMediaItemArtwork 要原图。
 @_silgen_name("CodaArtworkCapturedImage")
@@ -31,9 +31,12 @@ final class CodaLiveActivityController {
     private var lastPlaying = false
     private var lastArtworkBase64: String?
     private var pushedArtworkBase64: String?
+    private var pushedWavePhase = 0
     private var artworkTick = 0
     private var emptyTicks = 0
     private var started = false
+    private var wavePhase = 0
+    private var tickCount = 0
 
     // 封面跟踪：
     // - 歌曲身份用「专辑 + 时长」判断（歌词插件会不停改 title / artist，不能用它们）；
@@ -95,6 +98,7 @@ final class CodaLiveActivityController {
             end()
             return
         }
+        tickCount += 1
         let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
         let rawTitle = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
         let rawSubtitle = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
@@ -153,10 +157,18 @@ final class CodaLiveActivityController {
             return
         }
 
+        // 声纹相位每拍都变（播放时每秒一次），驱动卡片上的柱状波形跳动。
+        if playing { wavePhase = (wavePhase + 1) % 4 }
+        let phaseChanged = playing && wavePhase != pushedWavePhase
+        // 系统偶发限流/丢更新时，lastTitle 已经变过就不会再重发，歌词会停在上一句；
+        // 每 4 秒兜底重推一次完整状态。
+        let heartbeat = tickCount % 4 == 0
         let changed = titleChanged
             || shownSubtitle != lastSubtitle
             || playing != lastPlaying
             || lastArtworkBase64 != pushedArtworkBase64
+            || phaseChanged
+            || heartbeat
         if changed {
             update(title: title, subtitle: shownSubtitle, playing: playing,
                    duration: duration, elapsed: elapsed)
@@ -165,8 +177,13 @@ final class CodaLiveActivityController {
 
     // MARK: - ActivityKit
 
-    /// 封面先从 nowPlayingInfo 里取，取不到就用捕到的 Coda 封面原图。
+    /// 封面优先用捕到的 Coda 封面原图（方形），取不到再读 nowPlayingInfo。
     private static func artworkImage(from info: [String: Any]?) -> UIImage? {
+        // 先用捕获到的原图（方形、没被其他插件的圆形化处理过），卡片里自己裁圆角方形。
+        if let raw = codaArtworkCapturedImage(1024) {
+            let image = Unmanaged<UIImage>.fromOpaque(raw).takeUnretainedValue()
+            if image.size.width > 0, image.size.height > 0 { return image }
+        }
         if let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork {
             let requests: [CGSize] = [CGSize(width: 48, height: 48),
                                       CGSize(width: 256, height: 256),
@@ -178,18 +195,14 @@ final class CodaLiveActivityController {
                 }
             }
         }
-        if let raw = codaArtworkCapturedImage(1024) {
-            let image = Unmanaged<UIImage>.fromOpaque(raw).takeUnretainedValue()
-            if image.size.width > 0, image.size.height > 0 { return image }
-        }
         return nil
     }
 
     /// 把封面裁成正方形再压成小 JPEG，base64 后传给卡片。
-    /// 卡片状态有 4KB 左右的限制，先按 48×48 / 质量 0.5 试，超了就逐档缩图降质。
+    /// 卡片状态有 4KB 左右的限制，从 64×64 起逐档缩图降质，base64 不超过 2000 字符。
     private static func artworkBase64(from info: [String: Any]?) -> String? {
         guard let source = artworkImage(from: info) else { return nil }
-        let sides: [CGFloat] = [48, 40, 32]
+        let sides: [CGFloat] = [64, 56, 48, 40, 32]
         let qualities: [CGFloat] = [0.5, 0.35, 0.25, 0.15]
         for side in sides {
             let target = square(source, side: side)
@@ -230,7 +243,8 @@ final class CodaLiveActivityController {
             artworkBase64: lastArtworkBase64,
             duration: duration,
             elapsed: elapsed,
-            timestamp: Date()
+            timestamp: Date(),
+            wavePhase: wavePhase
         )
     }
 
@@ -248,6 +262,7 @@ final class CodaLiveActivityController {
             lastSubtitle = subtitle
             lastPlaying = playing
             pushedArtworkBase64 = lastArtworkBase64
+            pushedWavePhase = wavePhase
             NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@", title)
         } catch {
             activity = nil
@@ -262,6 +277,7 @@ final class CodaLiveActivityController {
         lastSubtitle = subtitle
         lastPlaying = playing
         pushedArtworkBase64 = lastArtworkBase64
+        pushedWavePhase = wavePhase
         var contentState = state(title: title, subtitle: subtitle, playing: playing,
                                  duration: duration, elapsed: elapsed)
         // 卡片状态整包不能超过 4KB：超了宁可不带封面，也别让整次更新被系统丢掉。
