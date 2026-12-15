@@ -20,16 +20,23 @@ jobs:
       - name: 下载 0.1.8-beta1 官方包与 0.1.7 v54 插件包
         run: |
           set -euo pipefail
-          curl -fL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/coda-018.ipa" "https://aka.doubaocdn.com/s/7ATjFxooeq"
+          code=$(curl -L --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/coda-018.ipa" -w '%{http_code}' "https://aka.doubaocdn.com/s/7ATjFxooeq" || true)
+          echo "0.1.8 下载 HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::官方 0.1.8 下载失败，HTTP $code"
+            ls -l "$RUNNER_TEMP" || true
+            exit 1
+          fi
           curl -fL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/coda-017.ipa" \
             "https://github.com/lanrenwanji/coda-plugins/releases/download/build-latest/Coda-0.1.7-Shortcuts-v54.ipa"
           ls -l "$RUNNER_TEMP"/*.ipa
+          unzip -l "$RUNNER_TEMP/coda-018.ipa" | head -5
 
       - name: 注入插件并打包
         run: |
           set -euo pipefail
           python3 Scripts/build018.py "$RUNNER_TEMP/coda-018.ipa" "$RUNNER_TEMP/coda-017.ipa" \
-            "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa" "$GITHUB_WORKSPACE"
+            "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa" "$GITHUB_WORKSPACE" 2>&1 | tee "$RUNNER_TEMP/pack018.log"
           ls -l "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa"
 
       - name: 校验
@@ -86,3 +93,18 @@ jobs:
             "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa" \
             --title "Coda 插件包：0.1.7 / 0.1.8-beta1" \
             --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: 记录失败日志
+        if: failure()
+        run: |
+          {
+            echo "=== run $GITHUB_RUN_ID commit $GITHUB_SHA ==="
+            ls -l "$RUNNER_TEMP" || true
+            echo "=== pack018.log ==="
+            tail -n 120 "$RUNNER_TEMP/pack018.log" 2>/dev/null || true
+          } > pack018-ci.log
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add pack018-ci.log
+          git commit -m "ci: pack018 失败日志" || true
+          git push origin HEAD:main || echo "日志推送失败"
