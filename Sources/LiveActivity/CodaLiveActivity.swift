@@ -125,7 +125,7 @@ final class CodaLiveActivityController {
 
         let shownSubtitle = subtitle.isEmpty ? "Coda" : subtitle
         let titleChanged = title != lastTitle
-        let duration = (info?[MPMediaItemPropertyDuration] as? NSNumber)?.doubleValue ?? 0
+        let duration = (info?[MPMediaItemPropertyPlaybackDuration] as? NSNumber)?.doubleValue ?? 0
         let elapsed = (info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? NSNumber)?.doubleValue ?? 0
         let album = (info?[MPMediaItemPropertyAlbumTitle] as? String) ?? ""
 
