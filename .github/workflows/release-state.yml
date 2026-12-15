@@ -19,16 +19,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
+          REPO="${{ github.repository }}"
           for tag in v2.49 v2.50; do
-            if gh release edit "$tag" --prerelease --latest=false 2>/dev/null; then
+            if gh api -X PATCH "repos/$REPO/releases/tags/$tag" -F prerelease=true -f make_latest=false > /dev/null; then
               echo "$tag → 预发布"
             else
-              echo "$tag 不存在或改不了，跳过"
+              echo "$tag 改不了，看看是不是不存在"
             fi
           done
-          if gh release edit v2.46 --latest=true 2>/dev/null; then
+          if gh api -X PATCH "repos/$REPO/releases/tags/v2.46" -F prerelease=false -f make_latest=true > /dev/null; then
             echo "v2.46 → 正式版"
           else
-            echo "v2.46 改不了，跳过"
+            echo "v2.46 改不了"
           fi
           gh release list --limit 10
