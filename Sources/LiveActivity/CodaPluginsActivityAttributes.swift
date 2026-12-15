@@ -15,14 +15,29 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
         public var subtitle: String
         /// 是否正在播放，用来切换右侧波形 / 暂停图标。
         public var isPlaying: Bool
-        /// 当前歌曲封面（64×64 JPEG 的 base64）。空则回退成音符图标。
+        /// 当前歌曲封面（48×48 JPEG 的 base64）。空则回退成音符图标。
         public var artworkBase64: String?
+        /// 歌曲总长度（秒），0 表示未知，进度条不显示。
+        public var duration: Double
+        /// 生成这条状态时的播放位置（秒），配合 duration 让系统自己推进进度条。
+        public var elapsed: Double
+        /// 生成这条状态的时间点，用来把 elapsed 换算成绝对时间。
+        public var timestamp: Date
 
-        public init(title: String, subtitle: String, isPlaying: Bool, artworkBase64: String? = nil) {
+        public init(title: String,
+                    subtitle: String,
+                    isPlaying: Bool,
+                    artworkBase64: String? = nil,
+                    duration: Double = 0,
+                    elapsed: Double = 0,
+                    timestamp: Date = Date()) {
             self.title = title
             self.subtitle = subtitle
             self.isPlaying = isPlaying
             self.artworkBase64 = artworkBase64
+            self.duration = duration
+            self.elapsed = elapsed
+            self.timestamp = timestamp
         }
     }
 
