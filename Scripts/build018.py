@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把插件注入官方 0.1.8-beta1 的 ipa（二进制后处理，不需要源码）。
 
-用法: build018.py <0.1.8 官方 ipa> <v54 插件包 ipa> <输出 ipa> <仓库根>
+用法: build018.py <0.1.8 官方 ipa> <0.1.7 插件包 ipa> <输出 ipa> <仓库根>
 
 官方 0.1.8 没有公开源码，所以走「解包 → 注入 dylib → 补 Info.plist → 重新打包」。
 不注入：动态封面、自动切歌、音效增强。
@@ -62,7 +62,7 @@ for path in paths:
     print("  LC_LOAD_DYLIB <-", path)
 open(EXE, "wb").write(data)
 
-# Info.plist：补实时活动与深链，构建号抬到 107，方便直接覆盖旧的 106 包。
+# Info.plist：补实时活动与深链，构建号抬到 108，方便直接覆盖旧包。
 info_path = os.path.join(APP, "Info.plist")
 with open(info_path, "rb") as handle:
     info = plistlib.load(handle)
@@ -76,7 +76,7 @@ for scheme in ("coda", "coda-plugins", "coda-plugins-x"):
         types.append({"CFBundleURLName": info.get("CFBundleIdentifier", "wow.caicai.coda"),
                       "CFBundleURLSchemes": [scheme]})
 info["CFBundleURLTypes"] = types
-info["CFBundleVersion"] = "107"
+info["CFBundleVersion"] = "108"
 with open(info_path, "wb") as handle:
     plistlib.dump(info, handle, fmt=plistlib.FMT_BINARY)
 print("Info.plist: 版本", info.get("CFBundleShortVersionString"), "构建", info.get("CFBundleVersion"))
