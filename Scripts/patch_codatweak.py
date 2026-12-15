@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""给 CodaTweak 源码打补丁：Safari 风格底栏的封面改成正圆、去掉方形灰底。
+"""给 CodaTweak 源码打补丁：底栏封面改成正圆、去掉方形灰底。
 
-上游 buildMiddleCapsule 里封面是一个 30x30 的 UIImageView，圆角写死 6pt，
-底色是 tertiarySystemFillColor。封面自己圆了，外面那圈 6pt 圆角的灰底还在，
-看起来就是个方形框 —— 这就是要修的。
+上游有两处自绘封面（buildMiddleCapsule 的 Safari 胶囊、
+drawnBuildPlayerContentInGlass: 的玻璃播放器），都是 30x30 的 UIImageView，
+圆角写死 6pt，底色是 tertiarySystemFillColor。封面自己圆了，外面那圈 6pt
+圆角的灰底还在，看起来就是个方形框 —— 这就是要修的。
 
 改两处：
   cornerRadius 6  →  kCoverSize / 2（正圆）
@@ -32,14 +33,15 @@ def main() -> None:
         raise SystemExit(f"找不到源码: {path}")
 
     text = path.read_text()
-    if NEW in text:
-        print("  封面已是正圆，跳过")
-        return
     if OLD not in text:
-        raise SystemExit(f"找不到 buildMiddleCapsule 里的封面样式，源码结构变了：{path}")
+        if NEW in text:
+            print("  封面已是正圆，跳过")
+            return
+        raise SystemExit(f"找不到封面样式代码，源码结构变了：{path}")
 
-    path.write_text(text.replace(OLD, NEW, 1))
-    print("  封面：cornerRadius 6 → kCoverSize/2，底色 → 透明")
+    count = text.count(OLD)
+    path.write_text(text.replace(OLD, NEW))
+    print("  封面改了 %d 处：cornerRadius 6 → kCoverSize/2，底色 → 透明" % count)
 
 
 if __name__ == "__main__":
