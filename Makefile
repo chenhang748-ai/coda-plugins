@@ -43,14 +43,22 @@ $(BUILD)/CodaArtRound.dylib: Sources/ArtRound/CodaArtRound.m | $(BUILD)
 $(BUILD)/Bootstrap.o: Sources/LiveActivity/Bootstrap.c | $(BUILD)
 	clang $(CFLAGS) -c -o $@ $<
 
+# 封面捕获：把 Coda 建 MPMediaItemArtwork 时传的 requestHandler 记下来，实时活动直接要原图。
+$(BUILD)/CodaArtworkCapture.o: Sources/LiveActivity/CodaArtworkCapture.m | $(BUILD)
+	clang $(CFLAGS) -c -o $@ $<
+
 $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
                                  Sources/LiveActivity/CodaLiveActivity.swift \
+                                 Sources/LiveActivity/CodaLiveControlIntents.swift \
+                                 $(BUILD)/CodaArtworkCapture.o \
                                  $(BUILD)/Bootstrap.o | $(BUILD)
 	swiftc $(SWIFTFLAGS) -module-name CodaPluginsLiveActivityV2 -emit-library -o $@ \
 		Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
 		Sources/LiveActivity/CodaLiveActivity.swift \
+		Sources/LiveActivity/CodaLiveControlIntents.swift \
+		$(BUILD)/CodaArtworkCapture.o \
 		$(BUILD)/Bootstrap.o \
-		-framework UIKit -framework MediaPlayer -framework ActivityKit \
+		-framework UIKit -framework MediaPlayer -framework ActivityKit -framework AppIntents \
 		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
 
 intents: $(BUILD)/CodaIntents.dylib
