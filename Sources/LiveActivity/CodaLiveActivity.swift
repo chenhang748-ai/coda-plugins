@@ -4,13 +4,21 @@ import MediaPlayer
 import UIKit
 
 // 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.2"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.3"
+
+// CodaArtworkCapture.m 里提供的两个函数：直接问 Coda 建好的 MPMediaItemArtwork 要原图。
+@_silgen_name("CodaArtworkCapturedImage")
+private func codaArtworkCapturedImage(_ side: Double) -> UnsafeMutableRawPointer?
+
+@_silgen_name("CodaArtworkCaptureGeneration")
+private func codaArtworkCaptureGeneration() -> Int
 
 /// 宿主进程里的实时活动控制器。
 ///
 /// 不 hook Coda 的 Swift 内部（PlayerService 是纯 Swift 类，没有 ObjC 可见性），
 /// 而是每秒读一次 MPNowPlayingInfoCenter —— Coda 在播放/暂停/切歌时都会更新它。
-/// 这样插件与 App 版本解耦，官方 0.1.6 / 0.1.7 / fork 版都能用。
+/// 封面除了读 nowPlayingInfo，还会用 CodaArtworkCapture 捕到的原图兜底：
+/// 歌词插件每次换句都会重写 nowPlayingInfo，回读里不一定还有能用的封面对象。
 @available(iOS 16.2, *)
 @MainActor
 final class CodaLiveActivityController {
@@ -26,6 +34,17 @@ final class CodaLiveActivityController {
     private var artworkTick = 0
     private var emptyTicks = 0
     private var started = false
+
+    // 封面跟踪：
+    // - 歌曲身份用「专辑 + 时长」判断（歌词插件会不停改 title / artist，不能用它们）；
+    // - 换歌后必须等 Coda 建出新的 MPMediaItemArtwork（或 nowPlayingInfo 里已经有封面）才认封面，
+    //   避免新歌还没加载完时把上一首的封面顶上去；
+    // - 歌词每换一行 title 都会变，但封面不动，不能跟着清空。
+    private var lastTrackKey = ""
+    private var acceptedArtworkGen = 0
+    private var artworkReady = false
+    private var lastFetchedGen = -1
+    private var lastLoggedArtworkState = ""
 
     private init() {}
 
@@ -51,6 +70,10 @@ final class CodaLiveActivityController {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             NSLog("[CodaPlugins/LiveActivity] 系统未开启实时活动")
             return
+        }
+        // 上次进程留下的同款活动直接接过来继续用，避免锁屏上出现两张卡。
+        if activity == nil, let existing = Activity<CodaPluginsActivityAttributesV2>.activities.first {
+            activity = existing
         }
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
@@ -89,20 +112,40 @@ final class CodaLiveActivityController {
 
         let shownSubtitle = subtitle.isEmpty ? "Coda" : subtitle
         let titleChanged = title != lastTitle
+        let duration = (info?[MPMediaItemPropertyPlaybackDuration] as? NSNumber)?.doubleValue ?? 0
+        let elapsed = (info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? NSNumber)?.doubleValue ?? 0
+        let album = (info?[MPMediaItemPropertyAlbumTitle] as? String) ?? ""
 
-        // 封面：还没有就每秒重试，已经有了就每 3 秒刷一次（换歌时立刻重取）。
-        // 以前只在「标题变了」时取一次，首次拿不到就一直是音符图标。
+        // —— 歌曲身份：专辑 + 时长 ——
+        let trackKey = "\(album)|\(Int(duration.rounded()))"
+        if trackKey != lastTrackKey {
+            lastTrackKey = trackKey
+            lastArtworkBase64 = nil
+            artworkReady = false
+        }
+
+        // —— 封面 ——
+        let gen = Int(codaArtworkCaptureGeneration())
+        let hasInfoArtwork = (info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork) != nil
+        if gen > acceptedArtworkGen || hasInfoArtwork {
+            acceptedArtworkGen = gen
+            artworkReady = true
+        }
+
         artworkTick += 1
-        if titleChanged || lastArtworkBase64 == nil || artworkTick % 3 == 0 {
+        if artworkReady && (lastArtworkBase64 == nil || gen != lastFetchedGen || artworkTick % 3 == 0) {
             if let artwork = Self.artworkBase64(from: info) {
                 lastArtworkBase64 = artwork
-            } else if titleChanged {
-                lastArtworkBase64 = nil
+                lastFetchedGen = gen
             }
         }
 
-        let duration = (info?[MPMediaItemPropertyPlaybackDuration] as? NSNumber)?.doubleValue ?? 0
-        let elapsed = (info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? NSNumber)?.doubleValue ?? 0
+        let artworkState = lastArtworkBase64 == nil ? "无" : "有"
+        if artworkState != lastLoggedArtworkState {
+            lastLoggedArtworkState = artworkState
+            NSLog("[CodaPlugins/LiveActivity] 封面=%@ ready=%@ gen=%ld",
+                  artworkState, artworkReady ? "是" : "否", gen)
+        }
 
         if activity == nil {
             request(title: title, subtitle: shownSubtitle, playing: playing,
@@ -122,27 +165,39 @@ final class CodaLiveActivityController {
 
     // MARK: - ActivityKit
 
-    /// 把 now-playing 的封面压成 48×48 JPEG，再 base64 传给卡片。
-    /// 卡片内容有 4KB 左右的限制，所以先按质量 0.5 压；还是太长就再降一档。
-    private static func artworkBase64(from info: [String: Any]?) -> String? {
-        guard let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork else { return nil }
-        // 有的 requestHandler 只认某些尺寸，小图要不到就换大图再缩。
-        let requests: [CGSize] = [CGSize(width: 48, height: 48),
-                                  CGSize(width: 256, height: 256),
-                                  CGSize(width: 1024, height: 1024)]
-        var image: UIImage?
-        for size in requests {
-            if let got = artwork.image(at: size) {
-                image = got
-                break
+    /// 封面先从 nowPlayingInfo 里取，取不到就用捕到的 Coda 封面原图。
+    private static func artworkImage(from info: [String: Any]?) -> UIImage? {
+        if let artwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork {
+            let requests: [CGSize] = [CGSize(width: 48, height: 48),
+                                      CGSize(width: 256, height: 256),
+                                      CGSize(width: 512, height: 512),
+                                      CGSize(width: 1024, height: 1024)]
+            for size in requests {
+                if let got = artwork.image(at: size), got.size.width > 0, got.size.height > 0 {
+                    return got
+                }
             }
         }
-        guard let source = image else { return nil }
-        let target = CodaLiveActivityController.square(source, side: 48)
-        for quality in [0.5, 0.35, 0.25] as [CGFloat] {
-            guard let data = target.jpegData(compressionQuality: quality) else { continue }
-            let encoded = data.base64EncodedString()
-            if encoded.count <= 2_600 { return encoded }
+        if let raw = codaArtworkCapturedImage(1024) {
+            let image = Unmanaged<UIImage>.fromOpaque(raw).takeUnretainedValue()
+            if image.size.width > 0, image.size.height > 0 { return image }
+        }
+        return nil
+    }
+
+    /// 把封面裁成正方形再压成小 JPEG，base64 后传给卡片。
+    /// 卡片状态有 4KB 左右的限制，先按 48×48 / 质量 0.5 试，超了就逐档缩图降质。
+    private static func artworkBase64(from info: [String: Any]?) -> String? {
+        guard let source = artworkImage(from: info) else { return nil }
+        let sides: [CGFloat] = [48, 40, 32]
+        let qualities: [CGFloat] = [0.5, 0.35, 0.25, 0.15]
+        for side in sides {
+            let target = square(source, side: side)
+            for quality in qualities {
+                guard let data = target.jpegData(compressionQuality: quality) else { continue }
+                let encoded = data.base64EncodedString()
+                if encoded.count <= 2_000 { return encoded }
+            }
         }
         return nil
     }
@@ -152,6 +207,7 @@ final class CodaLiveActivityController {
         let size = CGSize(width: side, height: side)
         let format = UIGraphicsImageRendererFormat.default()
         format.opaque = true
+        format.scale = 1.0
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         return renderer.image { _ in
             let from = image.size
@@ -206,12 +262,14 @@ final class CodaLiveActivityController {
         lastSubtitle = subtitle
         lastPlaying = playing
         pushedArtworkBase64 = lastArtworkBase64
-        let content = ActivityContent(
-            state: state(title: title, subtitle: subtitle, playing: playing,
-                         duration: duration, elapsed: elapsed),
-            staleDate: nil
-        )
-        Task {
+        var contentState = state(title: title, subtitle: subtitle, playing: playing,
+                                 duration: duration, elapsed: elapsed)
+        // 卡片状态整包不能超过 4KB：超了宁可不带封面，也别让整次更新被系统丢掉。
+        if let encoded = try? JSONEncoder().encode(contentState), encoded.count > 3_600 {
+            contentState.artworkBase64 = nil
+        }
+        let content = ActivityContent(state: contentState, staleDate: nil)
+        Task { @MainActor in
             await activity.update(content)
         }
     }
@@ -221,7 +279,10 @@ final class CodaLiveActivityController {
         lastTitle = ""
         lastSubtitle = ""
         lastPlaying = false
+        lastTrackKey = ""
+        lastArtworkBase64 = nil
         pushedArtworkBase64 = nil
+        artworkReady = false
         if let activity {
             self.activity = nil
             Task { await activity.end(nil, dismissalPolicy: .immediate) }

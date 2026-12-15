@@ -13,6 +13,8 @@ targets:
     sources:
       - path: CodaPluginsWidgetBundle.swift
       - path: ../LiveActivity/CodaPluginsActivityAttributes.swift
+      # 卡片 / 灵动岛的切歌按钮；和宿主 dylib 编同一份源码，保证类型名一致。
+      - path: ../LiveActivity/CodaLiveControlIntents.swift
     settings:
       base:
         PRODUCT_NAME: CodaPluginsLiveActivity
@@ -26,6 +28,7 @@ targets:
         SKIP_INSTALL: YES
         IPHONEOS_DEPLOYMENT_TARGET: "16.2"
         TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
 schemes:
   CodaPluginsLiveActivity:
     build:

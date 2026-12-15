@@ -25,7 +25,7 @@ struct CodaPluginsLiveActivityWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    CircleArtwork(base64: context.state.artworkBase64, size: 44)
+                    CircleArtwork(base64: context.state.artworkBase64, size: 48)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -44,19 +44,9 @@ struct CodaPluginsLiveActivityWidget: Widget {
                         .font(.body)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 8) {
                         PlaybackProgress(state: context.state)
-                        if let url = codaOpenURL {
-                            Link(destination: url) {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "arrow.up.forward.app")
-                                        .font(.caption2)
-                                    Text("打开 Coda")
-                                        .font(.caption)
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                        }
+                        TransportControls(state: context.state, spacing: 32, symbolSize: 20)
                     }
                 }
             } compactLeading: {
@@ -121,14 +111,49 @@ struct PlaybackProgress: View {
     }
 }
 
+/// 上一首 / 播放暂停 / 下一首。iOS 17 起实时活动里的按钮才能直接调 App Intent。
+struct TransportControls: View {
+    let state: CodaPluginsActivityAttributesV2.ContentState
+    var spacing: CGFloat = 36
+    var symbolSize: CGFloat = 22
+
+    var body: some View {
+        if #available(iOS 17.0, *) {
+            HStack(spacing: spacing) {
+                Button(intent: CodaLivePreviousIntent()) {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: symbolSize, weight: .medium))
+                        .frame(width: 44, height: 40)
+                        .contentShape(Rectangle())
+                }
+                Button(intent: CodaLiveTogglePlayIntent()) {
+                    Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: symbolSize + 4, weight: .medium))
+                        .frame(width: 44, height: 40)
+                        .contentShape(Rectangle())
+                }
+                Button(intent: CodaLiveNextIntent()) {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: symbolSize, weight: .medium))
+                        .frame(width: 44, height: 40)
+                        .contentShape(Rectangle())
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+            .tint(.primary)
+        }
+    }
+}
+
 private struct LockScreenCard: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             HStack(spacing: 12) {
                 CircleArtwork(base64: state.artworkBase64, size: 56)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(state.title)
                         .font(.headline)
                         .lineLimit(1)
@@ -142,6 +167,7 @@ private struct LockScreenCard: View {
                     .font(.body)
             }
             PlaybackProgress(state: state)
+            TransportControls(state: state)
         }
         .padding(16)
     }
