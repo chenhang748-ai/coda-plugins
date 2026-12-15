@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""收纳页 2.52 的两处调整，放在 patch_shelf_dylib_lookup.py 之后跑。
+"""收纳页 2.52 的几处调整，放在 patch_shelf_dylib_lookup.py 之后跑。
 
 1. 不再给「没装的插件」占一行：列表只列包里真实存在的插件。
-   （原先动态封面/音效增强/自动切歌没装也会显示成「未安装」。）
 2. 圆形封面（CodaArtRound）从「包里的插件，只能看」改成带开关的一行，
-   开关写 CodaPlugins.plist 的 RoundEnabled，关掉后两部分一起停。
+   开关写 CodaPlugins.plist 的 RoundEnabled。
+3. 开关行右侧统一容器：开关固定在 0─51、箭头固定在 57─66，
+   有没有设置页都用同一个宽度，所有行的开关严格对齐。
+4. 关掉 CodaTweak / 歌词增强时提示需要重启（它们在启动时装 hook）。
 
 用法：python3 Scripts/patch_shelf_extras.py Sources/Shelf/CodaPluginShelf.m
 """
@@ -45,13 +47,116 @@ NEW = '''            meta.repo = CodaShelfMetaValue(data, @"repo");
                     : [NSString stringWithFormat:@"包里的插件（%@），收纳里没有它的设置页", file];
             }'''
 
-if 'meta.enableKey = @"RoundEnabled"' in text:
+if NEW.splitlines()[2] in text:
     print("圆形封面已有开关，跳过")
 elif OLD in text:
     text = text.replace(OLD, NEW, 1)
     print("圆形封面：已加开关（RoundEnabled）")
 else:
     print("没找到扩展插件那段的样式，跳过开关")
+
+# —— 3. 开关行右侧统一容器 ——
+ACCESSORY_FUNC = '''/// 开关行统一右侧容器：开关固定占 0–51，箭头固定占 57–66。
+/// 以前有设置页的行塞一个 73pt 的自定义容器、没有的直接挂 UISwitch，
+/// 两边的开关右边缘差十几点，列表里看着就是歪的。
+static UIView *CodaShelfSwitchAccessory(UISwitch *toggle, BOOL withChevron) {
+    UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 66, 31)];
+    toggle.frame = CGRectMake(0, 0, 51, 31);
+    [holder addSubview:toggle];
+
+    UIImageView *chevron = [[UIImageView alloc] initWithImage:
+        [UIImage systemImageNamed:@"chevron.right"]];
+    chevron.tintColor = UIColor.tertiaryLabelColor;
+    chevron.contentMode = UIViewContentModeScaleAspectFit;
+    chevron.frame = CGRectMake(57, 9, 9, 14);
+    chevron.hidden = !withChevron;
+    [holder addSubview:chevron];
+    return holder;
+}
+
+'''
+
+CELL_ANCHOR = "- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {"
+if "CodaShelfSwitchAccessory" in text:
+    print("开关容器已统一，跳过")
+elif CELL_ANCHOR in text:
+    text = text.replace(CELL_ANCHOR, ACCESSORY_FUNC + CELL_ANCHOR, 1)
+    print("已插入统一的开关容器")
+else:
+    print("没找到 cellForRowAtIndexPath，跳过开关容器")
+
+OLD_ENABLE = '''        if (row.pluginKey.length > 0) {
+            // 这个插件还有设置页：开关右边挂一个箭头，点行进去，开关本身照旧可点。
+            UIImageView *chevron = [[UIImageView alloc] initWithImage:
+                [UIImage systemImageNamed:@"chevron.right"]];
+            chevron.tintColor = UIColor.tertiaryLabelColor;
+            chevron.contentMode = UIViewContentModeScaleAspectFit;
+            chevron.frame = CGRectMake(0, 9, 9, 14);
+            toggle.frame = CGRectMake(22, 0, 51, 31);
+            UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 73, 31)];
+            [holder addSubview:chevron];
+            [holder addSubview:toggle];
+            cell.accessoryView = holder;
+            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        } else {
+            cell.accessoryView = toggle;
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        }'''
+
+NEW_ENABLE = '''        // 有没有设置页都用同一个右侧容器，各行开关严格对齐。
+        cell.accessoryView = CodaShelfSwitchAccessory(toggle, row.pluginKey.length > 0);
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;'''
+
+if NEW_ENABLE.splitlines()[1] in text:
+    print("enableKey 行已用统一容器，跳过")
+elif OLD_ENABLE in text:
+    text = text.replace(OLD_ENABLE, NEW_ENABLE, 1)
+    print("enableKey 行：改用统一容器")
+else:
+    print("没找到 enableKey 行的开关布局，跳过")
+
+OLD_PLUGIN = '''            [toggle addTarget:self action:@selector(pluginToggleChanged:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = toggle;
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;'''
+
+NEW_PLUGIN = '''            [toggle addTarget:self action:@selector(pluginToggleChanged:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = CodaShelfSwitchAccessory(toggle, YES);
+            cell.selectionStyle = UITableViewCellSelectionStyleDefault;'''
+
+if NEW_PLUGIN in text:
+    print("pluginKey 行已用统一容器，跳过")
+elif OLD_PLUGIN in text:
+    text = text.replace(OLD_PLUGIN, NEW_PLUGIN, 1)
+    print("pluginKey 行：改用统一容器")
+else:
+    print("没找到 pluginKey 行的开关布局，跳过")
+
+# —— 4. 关掉这两个插件要重启才生效，提示一下 ——
+OLD_ALERT = '''    if (!sender.isOn) {
+        [self.tableView reloadData];
+        [self presentAlertTitle:[NSString stringWithFormat:@"%@ 已关闭", pluginKey]
+                         message:@"关闭后该插件立即停止工作：入口会提示已关闭，悬浮按钮与实时活动也会收起。重新打开即可恢复。"];
+        return;
+    }'''
+
+NEW_ALERT = '''    if (!sender.isOn) {
+        [self.tableView reloadData];
+        BOOL needsRestart = [pluginKey containsString:@"Tweak"] || [pluginKey containsString:@"歌词"];
+        NSString *message = needsRestart
+            ? @"这个插件在启动时挂钩子，关掉后要退出 App 再打开才真正停用。重新打开同样需要再启动一次。"
+            : @"关闭后该插件立即停止工作，重新打开即可恢复。";
+        [self presentAlertTitle:[NSString stringWithFormat:@"%@ 已关闭", pluginKey]
+                         message:message];
+        return;
+    }'''
+
+if NEW_ALERT.splitlines()[2] in text:
+    print("关闭提示已更新，跳过")
+elif OLD_ALERT in text:
+    text = text.replace(OLD_ALERT, NEW_ALERT, 1)
+    print("关闭提示：CodaTweak / 歌词改为提示重启")
+else:
+    print("没找到关闭提示，跳过")
 
 PATH.write_text(text, encoding="utf-8")
 print("完成")
