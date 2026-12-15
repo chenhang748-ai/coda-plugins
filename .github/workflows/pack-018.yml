@@ -1,0 +1,88 @@
+name: pack-018
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "Scripts/build018.py"
+      - ".github/workflows/pack-018.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 下载 0.1.8-beta1 官方包与 0.1.7 v54 插件包
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/coda-018.ipa" "https://aka.doubaocdn.com/s/7ATjFxooeq"
+          curl -fL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/coda-017.ipa" \
+            "https://github.com/lanrenwanji/coda-plugins/releases/download/build-latest/Coda-0.1.7-Shortcuts-v54.ipa"
+          ls -l "$RUNNER_TEMP"/*.ipa
+
+      - name: 注入插件并打包
+        run: |
+          set -euo pipefail
+          python3 Scripts/build018.py "$RUNNER_TEMP/coda-018.ipa" "$RUNNER_TEMP/coda-017.ipa" \
+            "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa" "$GITHUB_WORKSPACE"
+          ls -l "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa"
+
+      - name: 校验
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          rm -rf verify && mkdir verify && cd verify
+          unzip -q ../Coda-0.1.8-beta1-Plugins.ipa
+          APP=Payload/Coda.app
+          test -f "$APP/CodaIOS"
+          test -f "$APP/CodaLyrics.dylib"
+          for n in CodaPluginShelf CodaAutoPlay CodaArtRound CodaLiveActivity CodaTweak; do
+            test -f "$APP/Frameworks/$n.dylib"
+          done
+          test ! -f "$APP/CodaDynamicCover.dylib"
+          test ! -f "$APP/Frameworks/CodaAutoNext.dylib"
+          test ! -f "$APP/Frameworks/CodaAudioFX.dylib"
+          test -d "$APP/PlugIns/CodaPluginsLiveActivity.appex"
+          python3 - <<'PY'
+          import plistlib
+          d = plistlib.load(open("Payload/Coda.app/Info.plist", "rb"))
+          assert d["NSSupportsLiveActivities"] is True
+          assert d["CFBundleVersion"] == "107"
+          print("plist ok", d["CFBundleShortVersionString"], d["CFBundleVersion"])
+          PY
+          echo 校验通过
+
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/coda-017.ipa" "$RUNNER_TEMP/Coda-0.1.7-Shortcuts-v54.ipa"
+          cat > "$RUNNER_TEMP/notes.md" <<'MD'
+          两个包都不含动态封面、自动切歌、音效增强三个插件（已按要求从包里移除）。
+
+          ### Coda-0.1.7-Shortcuts-v54.ipa
+          - 官方 0.1.7 源码编译，六条快捷指令齐全（播放 / 暂停 / 播放暂停 / 播放我喜欢的音乐 / 播放每日推荐 / 播放猜你喜欢）
+          - 插件：插件收纳 2.47、自动播放、圆形封面、灵动岛、CodaTweak 1.32、歌词增强 1.76
+          - 版本 0.1.7，构建号 106
+
+          ### Coda-0.1.8-beta1-Plugins.ipa
+          - 官方只发了 ipa，没有 0.1.8 源码，因此在官方包上做二进制注入
+          - 插件同上；这些 dylib 是给 0.1.7 编的，在 0.1.8 上属于实验性兼容
+          - 官方 0.1.8 自带动态封面（MotionCover），本包未再注入第三方动态封面插件
+          - 没有快捷指令：AppIntents 必须编译进主程序，官方 0.1.8 包里没有
+          - 构建号已改为 107，方便覆盖旧的 106 包；官方 _CodeSignature 已删，安装时需重新签名
+
+          两个包都未签名，请用常用的侧载工具签名安装。
+          MD
+          gh release delete plugins-0.1.8beta1 -y --cleanup-tag || true
+          gh release create plugins-0.1.8beta1 \
+            "$RUNNER_TEMP/Coda-0.1.7-Shortcuts-v54.ipa" \
+            "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa" \
+            --title "Coda 插件包：0.1.7 / 0.1.8-beta1" \
+            --notes-file "$RUNNER_TEMP/notes.md"
