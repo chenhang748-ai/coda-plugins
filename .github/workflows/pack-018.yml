@@ -2,6 +2,9 @@ name: pack-018
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/pack-018.yml"
   # 等 0.1.7 那条流水线出包成功后再跑，不然拿不到最新的 v55 插件包。
   workflow_run:
     workflows: ["build-app"]
@@ -12,7 +15,7 @@ permissions:
 
 jobs:
   pack:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
