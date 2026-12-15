@@ -2,11 +2,9 @@ name: pack-018
 
 on:
   workflow_dispatch:
-  # 改本文件即重跑一次，方便只重新发布不动主构建。
   push:
     paths:
       - ".github/workflows/pack-018.yml"
-  # 等 0.1.7 那条流水线出包成功后再跑，不然拿不到最新的 v56 插件包。
   workflow_run:
     workflows: ["build-app"]
     types: [completed]
@@ -68,12 +66,11 @@ jobs:
           test ! -f "$APP/Frameworks/CodaAudioFX.dylib"
           test -d "$APP/PlugIns/CodaPluginsLiveActivity.appex"
           strings -a "$APP/Frameworks/CodaPluginShelf.dylib" | grep -q 'CodaVer|Shelf|2.49'
-          # 中文在 Mach-O 里是 UTF-16，strings 看不见，用 python 直接比字节。
           python3 -c "d=open('$APP/Frameworks/CodaPluginShelf.dylib','rb').read();assert '随整包发布'.encode('utf-16-le') in d,'检测更新页没改成随整包发布';assert '动态封面'.encode('utf-16-le') not in d,'收纳页里还残留动态封面条目';print('shelf 文案校验通过')"
           python3 -c "import plistlib;d=plistlib.load(open('$APP/Info.plist','rb'));assert d['NSSupportsLiveActivities'] is True;assert d['CFBundleVersion']=='109';print('plist ok',d['CFBundleShortVersionString'],d['CFBundleVersion'])"
           echo 校验通过
 
-      - name: 整理零散资产（dylib / appex / Metadata）
+      - name: 整理零散资产
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
@@ -98,33 +95,33 @@ jobs:
           set -euo pipefail
           cp "$RUNNER_TEMP/coda-017.ipa" "$RUNNER_TEMP/Coda-0.1.7-Plugins-v49.ipa"
           cp "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins.ipa" "$RUNNER_TEMP/Coda-0.1.8-beta1-Plugins-v49.ipa"
-          cat > "$RUNNER_TEMP/notes.md" <<'MD'
-          ### 底包
-
-          0.1.7 那个包用官方 v0.1.7 正式版源码编译（build 108）；0.1.8 只有官方发的 ipa、没有源码，所以在官方包上做二进制注入（build 109）。此外 0.1.8 的界面保持官方原样，底栏封面仍然是圆角矩形，插件改不了 SwiftUI 布局。
-
-          ### 插件
-
-          - 插件收纳 v2.49：检测更新中的「插件收纳」这一行改为固定显示「随整包发布」，不再把仓库 tag 当版本号；收纳清单已去掉动态封面
-- 车机播放 v1.0、灵动岛实时活动 v1.1，版本标识各自独立
-- 圆形封面 v1.0：只把系统绘制的正在播放封面（灵动岛、锁屏、控制中心）裁成正圆
-- CodaTweak v1.33、歌词增强 v1.76
-- 不注入：动态封面、自动切歌、音效增强
-
-### 快捷指令
-
-0.1.7 包带六条：播放、暂停、播放暂停、播放我喜欢的音乐、播放每日推荐、播放猜你喜欢。0.1.8 包没有：AppIntents 必须编进主程序，官方 0.1.8 包里没有这份索引。
-
-### 已知问题
-
-- 0.1.8 的底栏封面无法变圆，原因同上：界面形状在源码里，二进制注入碰不到
-- 灵动岛收到极简态（只剩小圆点）时不支持点击，这是 iOS 的硬限制
-- 两个包的插件都是按 0.1.7 编的，在 0.1.8 上属实验性兼容
-
-### 安装
-
-IPA 都未签名，用侧载工具重签后安装；dylib 和 appex 供单独替换。
-MD
+          {
+            echo "### 底包"
+            echo ""
+            echo "0.1.7 那个包用官方 v0.1.7 正式版源码编译（build 108）；0.1.8 只有官方发的 ipa、没有源码，所以在官方包上做二进制注入（build 109）。0.1.8 的界面保持官方原样，底栏封面仍是圆角矩形，插件改不了 SwiftUI 布局。"
+            echo ""
+            echo "### 插件"
+            echo ""
+            echo "- 插件收纳 v2.49：检测更新中的「插件收纳」一行改为固定显示「随整包发布」，不再把仓库 tag 当版本号；收纳清单已去掉动态封面"
+            echo "- 车机播放 v1.0、灵动岛实时活动 v1.1，版本标识各自独立"
+            echo "- 圆形封面 v1.0：只把系统绘制的正在播放封面（灵动岛、锁屏、控制中心）裁成正圆"
+            echo "- CodaTweak v1.33、歌词增强 v1.76"
+            echo "- 不注入：动态封面、自动切歌、音效增强"
+            echo ""
+            echo "### 快捷指令"
+            echo ""
+            echo "0.1.7 包带六条：播放、暂停、播放暂停、播放我喜欢的音乐、播放每日推荐、播放猜你喜欢。0.1.8 包没有：AppIntents 必须编进主程序，官方 0.1.8 包里没有这份索引。"
+            echo ""
+            echo "### 已知问题"
+            echo ""
+            echo "- 0.1.8 的底栏封面无法变圆，界面形状在源码里，二进制注入碰不到"
+            echo "- 灵动岛收成极简态（只剩小圆点）时不支持点击，iOS 的硬限制"
+            echo "- 两个包的插件都按 0.1.7 编，在 0.1.8 上属实验性兼容"
+            echo ""
+            echo "### 安装"
+            echo ""
+            echo "IPA 都未签名，用侧载工具重签后安装；dylib 和 appex 供单独替换。"
+          } > "$RUNNER_TEMP/notes.md"
           gh release delete plugins-0.1.8beta1 -y --cleanup-tag || true
           gh release delete v2.49 -y --cleanup-tag || true
           gh release create v2.49 \
