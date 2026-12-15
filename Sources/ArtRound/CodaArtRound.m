@@ -13,9 +13,14 @@
 //    - 请求尺寸更大时返回原图 → 锁屏大图、播放页保持原来的方形圆角。
 //  包装结果按原 artwork 对象缓存，Coda 每秒重写 now-playing 也不会反复渲染。
 //
+//  第二个作用：有些底栏（例如 CodaTweak 的 Safari 风格）会给封面套一层方形
+//  玻璃底，封面圆了、外面的方框还在。这里定时扫一遍窗口底部，把「正方形、
+//  尺寸像封面」的图层改成圆形。开关 RoundDockArtwork，默认开。
+//
 //  开关都在 Documents/CodaPlugins.plist：
-//    RoundNowPlayingArtwork   总开关，默认 YES
+//    RoundNowPlayingArtwork   系统封面的总开关，默认 YES
 //    RoundArtworkMaxSize      多大的请求才算“小图”，默认 200
+//    RoundDockArtwork         底栏方形底圆角化，默认 YES
 //
 
 #import <Foundation/Foundation.h>
@@ -24,7 +29,7 @@
 #import <objc/runtime.h>
 
 // 插件自己的版本标识，收纳页按 "CodaVer|ArtRound|" 前缀从这里读，改了功能才动它。
-static NSString *const CodaArtRoundVersionMark = @"CodaVer|ArtRound|1.0";
+static NSString *const CodaArtRoundVersionMark = @"CodaVer|ArtRound|1.1";
 
 static void *CodaArtRoundCacheKey = &CodaArtRoundCacheKey;
 
@@ -64,6 +69,10 @@ static BOOL CodaArtRoundEnabled(void) {
     return CodaArtRoundBool(@"RoundNowPlayingArtwork", YES);
 }
 
+static BOOL CodaArtRoundDockEnabled(void) {
+    return CodaArtRoundBool(@"RoundDockArtwork", YES);
+}
+
 static CGFloat CodaArtRoundMaxSize(void) {
     double value = CodaArtRoundDouble(@"RoundArtworkMaxSize", 200);
     return value < 32 ? 32 : value;
@@ -94,25 +103,79 @@ static UIImage *CodaArtRoundImage(UIImage *image, CGSize size) {
     }];
 }
 
-static MPMediaItemArtwork *CodaArtRoundWrap(MPMediaItemArtwork *original) {
-    if (![original isKindOfClass:MPMediaItemArtwork.class]) return original;
+#pragma mark - 底栏方框
 
-    MPMediaItemArtwork *cached = objc_getAssociatedObject(original, CodaArtRoundCacheKey);
-    if ([cached isKindOfClass:MPMediaItemArtwork.class]) return cached;
+/// 只处理「像封面」的：正方形、边长 32~96。图标一般比这个小。
+static void CodaArtRoundRoundLayer(CALayer *layer) {
+    if (!layer) return;
+    CGSize size = layer.bounds.size;
+    if (size.width < 32 || size.height < 32) return;
+    if (size.width > 96 || size.height > 96) return;
+    if (fabs(size.width - size.height) > 4) return;
+    CGFloat radius = MIN(size.width, size.height) / 2.0;
+    if (layer.masksToBounds && fabs(layer.cornerRadius - radius) < 0.5) return;
+    layer.cornerRadius = radius;
+    layer.masksToBounds = YES;
+}
 
-    CGSize bounds = CGSizeMake(2048, 2048);
+static void CodaArtRoundWalkView(UIView *view, CGFloat hotZoneY, NSInteger depth, NSInteger *visited) {
+    if (!view || depth > 40 || *visited > 2000) return;
+    *visited += 1;
 
-    CGFloat maxSize = CodaArtRoundMaxSize();
-    MPMediaItemArtwork *wrapped = [[MPMediaItemArtwork alloc] initWithBoundsSize:bounds
-                                                                 requestHandler:^UIImage *(CGSize size) {
-        UIImage *image = [original imageWithSize:size];
-        if (!image) return image;
-        BOOL small = size.width <= maxSize && size.height <= maxSize;
-        if (!small) return image;
-        return CodaArtRoundImage(image, size);
-    }];
-    objc_setAssociatedObject(original, CodaArtRoundCacheKey, wrapped, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    return wrapped;
+    CGRect box = [view convertRect:view.bounds toView:nil];
+    BOOL nearBottom = CGRectGetMinY(box) > hotZoneY;
+    if (nearBottom) {
+        BOOL square = view.bounds.size.width >= 32 &&
+                      fabs(view.bounds.size.width - view.bounds.size.height) <= 4;
+        BOOL glass = [view isKindOfClass:NSClassFromString(@"UIVisualEffectView")];
+        BOOL image = [view isKindOfClass:UIImageView.class];
+        BOOL draws = view.layer.contents != nil;
+        if (square && (glass || image || draws)) {
+            CodaArtRoundRoundLayer(view.layer);
+            // 封面外面那层底通常比图片大几 pt，一起圆掉。
+            if (image || glass) CodaArtRoundRoundLayer(view.superview.layer);
+        }
+    }
+
+    for (UIView *child in view.subviews) {
+        CodaArtRoundWalkView(child, hotZoneY, depth + 1, visited);
+    }
+}
+
+static void CodaArtRoundSweep(void) {
+    if (![NSThread isMainThread]) return;
+    if (!CodaArtRoundDockEnabled()) return;
+
+    UIWindow *window = nil;
+    for (UIWindow *candidate in UIApplication.sharedApplication.windows) {
+        if (candidate.isKeyWindow) {
+            window = candidate;
+            break;
+        }
+    }
+    if (!window) window = UIApplication.sharedApplication.windows.firstObject;
+    if (!window) return;
+
+    // 只看屏幕下三分之一，上面的封面和图标不碰。
+    CGFloat hotZoneY = window.bounds.size.height * 0.65;
+    NSInteger visited = 0;
+    CodaArtRoundWalkView(window, hotZoneY, 0, &visited);
+}
+
+static void CodaArtRoundStartSweeper(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSTimer *timer = [NSTimer scheduledTimerWithTimeInterval:1.0
+                                                        repeats:YES
+                                                          block:^(NSTimer *t) {
+            @try {
+                CodaArtRoundSweep();
+            } @catch (__unused NSException *exception) {
+            }
+        }];
+        [[NSRunLoop mainRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];
+        NSLog(@"[CodaPlugins/ArtRound] 底栏方框巡检已启动");
+    });
 }
 
 #pragma mark - 拦截
@@ -152,6 +215,13 @@ static void CodaArtRoundInitialize(void) {
             }
         } @catch (__unused NSException *exception) {
             NSLog(@"[CodaPlugins/ArtRound] 挂钩失败");
+        }
+        @try {
+            if (CodaArtRoundDockEnabled()) {
+                CodaArtRoundStartSweeper();
+            }
+        } @catch (__unused NSException *exception) {
+            NSLog(@"[CodaPlugins/ArtRound] 底栏巡检启动失败");
         }
     }
 }
