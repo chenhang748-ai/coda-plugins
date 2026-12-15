@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """给 CodaTweak 源码打补丁：底栏封面改成正圆、去掉方形灰底，并放大到四周留白一致。
 
+（2026-12-15 第二轮：封面 30→38，容器 leading 8→5.5，与上下留白对齐。）
+
 上游有两处自绘封面（buildMiddleCapsule 的 Safari 胶囊、
 drawnBuildPlayerContentInGlass: 的玻璃播放器），都是 30x30 的 UIImageView，
 圆角写死 6pt，底色是 tertiarySystemFillColor。封面自己圆了，外面那圈 6pt
@@ -33,8 +35,7 @@ OLD_SIZE = "static const CGFloat kCoverSize = 30.0;"
 
 NEW_SIZE = """// 底栏封面的左右留白和上下留白取同一个值：38pt 的圆放在 49pt 高的胶囊里，
 // 上下各 5.5pt；两个容器的 leading 也改成 5.5，四面等距。原来写死 30x30 偏小。
-// 这里写数值而不是 kBarHeight - kCoverInset * 2：.m 是 C 语义，静态变量的初始化器
-// 必须是编译期常量，引用另一个 const 变量会报 initializer element is not a constant。
+// 这里直接写数值：.m 是 C 语义，静态变量的初始化器不要引另一个 const 变。
 static const CGFloat kCoverInset = 5.5;
 static const CGFloat kCoverSize = 38.0;  // kBarHeight(49) - kCoverInset * 2"""
 
