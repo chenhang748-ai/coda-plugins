@@ -62,7 +62,7 @@ for path in paths:
     print("  LC_LOAD_DYLIB <-", path)
 open(EXE, "wb").write(data)
 
-# Info.plist：补实时活动与深链，构建号抬到 108，方便直接覆盖旧包。
+# Info.plist：补实时活动与深链，构建号抬到 109，方便直接覆盖旧包。
 info_path = os.path.join(APP, "Info.plist")
 with open(info_path, "rb") as handle:
     info = plistlib.load(handle)
@@ -76,7 +76,7 @@ for scheme in ("coda", "coda-plugins", "coda-plugins-x"):
         types.append({"CFBundleURLName": info.get("CFBundleIdentifier", "wow.caicai.coda"),
                       "CFBundleURLSchemes": [scheme]})
 info["CFBundleURLTypes"] = types
-info["CFBundleVersion"] = "108"
+info["CFBundleVersion"] = "109"
 with open(info_path, "wb") as handle:
     plistlib.dump(info, handle, fmt=plistlib.FMT_BINARY)
 print("Info.plist: 版本", info.get("CFBundleShortVersionString"), "构建", info.get("CFBundleVersion"))
