@@ -1,0 +1,32 @@
+=== run 49470563623 commit a4c9903d8b450e4a47c4098b96fd2f1ed85f1e46 ===
+total 34712
+-rw-r--r-- 1 runner runner      258 Dec 15 05:23 994f6fd1-34b2-4363-9361-afe7ff87f535.sh
+-rw-r--r-- 1 runner runner 12105399 Dec 15 05:23 Coda-0.1.8-beta1-Plugins.ipa
+drwxr-xr-x 2 runner runner     4096 Dec 15 05:23 _github_workflow
+drwxr-xr-x 2 runner runner     4096 Dec 15 05:23 _runner_file_commands
+-rw-r--r-- 1 runner runner 11630084 Dec 15 05:23 coda-017.ipa
+-rw-r--r-- 1 runner runner 11762032 Dec 15 05:23 coda-018.ipa
+-rw-r--r-- 1 runner runner      776 Dec 15 05:23 d1d63e4a-7480-4025-be12-ed9ddf465eaa.sh
+-rw-r--r-- 1 runner runner      569 Dec 15 05:23 d6d44688-43ab-42f9-aeb4-318d2d430c7f.sh
+-rw-r--r-- 1 runner runner      426 Dec 15 05:23 e570a282-f474-4c24-b49d-317d9e7e7a1d.sh
+-rw-r--r-- 1 runner runner      875 Dec 15 05:23 pack018.log
+drwxr-xr-x 3 runner runner     4096 Dec 15 05:23 plug54
+drwxr-xr-x 3 runner runner     4096 Dec 15 05:23 src018
+drwxr-xr-x 3 runner runner     4096 Dec 15 05:23 verify
+=== pack018.log ===
+注入 Frameworks/CodaPluginShelf.dylib 179944 B
+注入 Frameworks/CodaAutoPlay.dylib 72680 B
+注入 Frameworks/CodaArtRound.dylib 71112 B
+注入 Frameworks/CodaLiveActivity.dylib 142056 B
+注入 Frameworks/CodaTweak.dylib 501472 B
+注入 CodaLyrics.dylib 358304 B
+注入 PlugIns/CodaPluginsLiveActivity.appex
+  LC_LOAD_DYLIB <- @executable_path/Frameworks/CodaPluginShelf.dylib
+  LC_LOAD_DYLIB <- @executable_path/Frameworks/CodaAutoPlay.dylib
+  LC_LOAD_DYLIB <- @executable_path/Frameworks/CodaArtRound.dylib
+  LC_LOAD_DYLIB <- @executable_path/Frameworks/CodaLiveActivity.dylib
+  LC_LOAD_DYLIB <- @executable_path/Frameworks/CodaTweak.dylib
+  LC_LOAD_DYLIB <- @executable_path/CodaLyrics.dylib
+Info.plist: 版本 0.1.8-beta1 构建 108
+删除旧 _CodeSignature（内容已改，交给侧载工具重签）
+ipa /home/runner/work/_temp/Coda-0.1.8-beta1-Plugins.ipa 12105399
