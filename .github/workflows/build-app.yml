@@ -18,7 +18,7 @@ env:
   PINNED_XCODE: /Applications/Xcode_26.3.app/Contents/Developer
   CODA_TAG: v0.1.7
   CODA_VERSION: "0.1.7"
-  CODA_BUILD: "104"
+  CODA_BUILD: "105"
 
 jobs:
   ios:
@@ -79,7 +79,8 @@ jobs:
           }
 
           fetch_latest meizijiu-18/CodaTweak build/CodaTweak.dylib CodaTweak
-          fetch_latest kang12138250-byte/coda-dynamic-cover build/CodaDynamicCover.dylib CodaDynamicCover
+          # 版本标记的名字要和 CodaPluginShelf.m 里读的 key 一致：CodaVer|DynamicCover|
+          fetch_latest kang12138250-byte/coda-dynamic-cover build/CodaDynamicCover.dylib DynamicCover
           echo "--- 本次取到的第三方插件 ---"
           cat build/plugin-sources.txt || true
           ls -l build/*.dylib || true

@@ -64,7 +64,8 @@ if os.path.exists(lyrics):
 dynamic_cover = os.path.join(PLUGINS, "CodaDynamicCover.dylib")
 if os.path.exists(dynamic_cover):
     shutil.copyfile(dynamic_cover, os.path.join(APP, "CodaDynamicCover.dylib"))
-    stamp_version(os.path.join(APP, "CodaDynamicCover.dylib"), "CodaDynamicCover")
+    # 标记名必须和 CodaPluginShelf.m 里读的 key 一致：CodaVer|DynamicCover|
+    stamp_version(os.path.join(APP, "CodaDynamicCover.dylib"), "DynamicCover")
 else:
     print("跳过缺失的插件: CodaDynamicCover.dylib")
 
@@ -113,7 +114,7 @@ if os.path.isdir(stage):
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
 
-ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v52.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v53.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(OUT):
         for fn in files:
