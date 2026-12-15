@@ -1,124 +1,32 @@
-=== run 49557518025 commit 5247759721ca83ece59443d99cc6582871df19c8 14:01:41 ===
+=== run 49617360199 commit e81b8a445b45b2ffec9bf150482ca35704e97cdc 18:39:11 ===
+=== 错误摘要 ===
+Sources/LiveActivity/CodaLiveActivity.swift:128:31: error: cannot find 'MPMediaItemPropertyDuration' in scope
+    |                               `- error: cannot find 'MPMediaItemPropertyDuration' in scope
+make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaLiveActivity.dylib] Error 1
 === plugin-build.log ===
-      |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:122:16: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-  122 |     return app.windows.firstObject;
-      |                ^
-/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
-  109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
-      |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:209:34: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-  209 |     for (UIWindow *window in app.windows) {
-      |                                  ^
-/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
-  109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
-      |                                                              ^
-Sources/Shelf/CodaPluginShelf.m:1564:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
- 1564 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, __unused NSError *error) {
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1565 |         NSString *tag = nil;
-      |         ~~~~~~~~~~~~~~~~~~~~
- 1566 |         NSString *path = response.URL.path ?: @"";
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1567 |         NSRange marker = [path rangeOfString:@"/releases/tag/"];
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1568 |         if (marker.location != NSNotFound) {
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1569 |             tag = CodaShelfTagFromTail([path substringFromIndex:NSMaxRange(marker)]);
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1570 |         }
-      |         ~
- 1571 |         if (tag.length == 0 && data.length > 0) {
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1572 |             NSString *html = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1573 |             NSRange inHTML = [html rangeOfString:@"/releases/tag/"];
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1574 |             if (inHTML.location != NSNotFound) {
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1575 |                 tag = CodaShelfTagFromTail([html substringFromIndex:NSMaxRange(inHTML)]);
-      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1576 |             }
-      |             ~
- 1577 |         }
-      |         ~
- 1578 |         if (CodaShelfLooksLikeVersion(tag)) {
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1579 |             completion(tag);
-      |             ~~~~~~~~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:1593:5: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
- 1593 |     [[self updateSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1594 |         NSString *tag = nil;
-      |         ~~~~~~~~~~~~~~~~~~~~
- 1595 |         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1596 |         if (error == nil && status < 400 && data.length > 0) {
-      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1597 |             id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1598 |             if ([json isKindOfClass:NSDictionary.class]) {
-      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1599 |                 NSDictionary *payload = (NSDictionary *)json;
-      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1600 |                 id value = payload[@"tag_name"];
-      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1601 |                 if ([value isKindOfClass:NSString.class] && CodaShelfLooksLikeVersion(value)) {
-      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1602 |                     tag = value;
-      |                     ~~~~~~~~~~~~
- 1603 |                 }
-      |                 ~
- 1604 |                 if (tag.length == 0) {
-      |                 ~~~~~~~~~~~~~~~~~~~~~~
- 1605 |                     // tag 是纯字母（比如 CodaDynamicCover），版本号其实在标题里：
-      |                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1606 |                     // 「CodaDynamicCover v1.0.1」。
-      |                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1607 |                     id title = payload[@"name"];
-      |                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- 1608 |                     if ([title isKindOfClass:NSString.class]) tag = CodaShelfVersionInText(title);
-      |                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:249:13: warning: function 'CodaShelfCollectCapsules' is not needed and will not be emitted [-Wunneeded-internal-declaration]
-  249 | static void CodaShelfCollectCapsules(UIView *view, NSMutableArray<UIView *> *result, NSInteger depth) {
-      |             ^~~~~~~~~~~~~~~~~~~~~~~~
-Sources/Shelf/CodaPluginShelf.m:1733:16: warning: unused function 'CodaShelfBinaryData' [-Wunused-function]
- 1733 | static NSData *CodaShelfBinaryData(NSString *fileName) {
-      |                ^~~~~~~~~~~~~~~~~~~
-7 warnings generated.
+mkdir -p /Users/runner/work/coda-plugins/coda-plugins/build
 clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk -fobjc-arc -O2 -Wall -dynamiclib \
-		-framework Foundation -framework UIKit -framework MediaPlayer \
-		-install_name @rpath/CodaAutoNext.dylib \
-		-o /Users/runner/work/coda-plugins/coda-plugins/build/CodaAutoNext.dylib Sources/AutoNext/CodaAutoNext.m
-clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk -fobjc-arc -O2 -Wall -dynamiclib \
-		-framework Foundation -framework UIKit -framework MediaPlayer -framework CoreGraphics \
-		-install_name @rpath/CodaArtRound.dylib \
-		-o /Users/runner/work/coda-plugins/coda-plugins/build/CodaArtRound.dylib Sources/ArtRound/CodaArtRound.m
-Sources/ArtRound/CodaArtRound.m:150:65: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-  150 |     for (UIWindow *candidate in UIApplication.sharedApplication.windows) {
-      |                                                                 ^
-/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
-  109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
-      |                                                              ^
-Sources/ArtRound/CodaArtRound.m:156:59: warning: 'windows' is deprecated: first deprecated in iOS 15.0 - Use UIWindowScene.windows on a relevant window scene instead [-Wdeprecated-declarations]
-  156 |     if (!window) window = UIApplication.sharedApplication.windows.firstObject;
-      |                                                           ^
-/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h:109:62: note: 'windows' has been explicitly marked deprecated here
-  109 | @property(nonatomic,readonly) NSArray<__kindof UIWindow *>  *windows API_DEPRECATED("Use UIWindowScene.windows on a relevant window scene instead", ios(2.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
-      |                                                              ^
-Sources/ArtRound/CodaArtRound.m:192:52: error: call to undeclared function 'CodaArtRoundWrap'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
-  192 |                 copy[MPMediaItemPropertyArtwork] = CodaArtRoundWrap((MPMediaItemArtwork *)artwork);
-      |                                                    ^
-Sources/ArtRound/CodaArtRound.m:192:52: error: implicit conversion of 'int' to 'id _Nullable' is disallowed with ARC
-  192 |                 copy[MPMediaItemPropertyArtwork] = CodaArtRoundWrap((MPMediaItemArtwork *)artwork);
-      |                                                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Sources/ArtRound/CodaArtRound.m:192:52: error: incompatible integer to pointer conversion sending 'int' to parameter of type 'id _Nullable' [-Wint-conversion]
-  192 |                 copy[MPMediaItemPropertyArtwork] = CodaArtRoundWrap((MPMediaItemArtwork *)artwork);
-      |                                                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSDictionary.h:115:40: note: passing argument to parameter 'obj' here
-  115 | - (void)setObject:(nullable ObjectType)obj forKeyedSubscript:(KeyType <NSCopying>)key API_AVAILABLE(macos(10.8), ios(6.0), watchos(2.0), tvos(9.0));
-      |                                        ^
-2 warnings and 3 errors generated.
-make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaArtRound.dylib] Error 1
+		-framework Foundation -framework UIKit -framework AVFoundation -framework MediaPlayer -framework QuartzCore \
+		-install_name @rpath/CodaAutoPlay.dylib \
+		-o /Users/runner/work/coda-plugins/coda-plugins/build/CodaAutoPlay.dylib Sources/AutoPlay/CodaAutoPlay.m
+clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk -fobjc-arc -O2 -Wall -c -o /Users/runner/work/coda-plugins/coda-plugins/build/CodaArtworkCapture.o Sources/LiveActivity/CodaArtworkCapture.m
+clang -target arm64-apple-ios16.2 -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk -fobjc-arc -O2 -Wall -c -o /Users/runner/work/coda-plugins/coda-plugins/build/Bootstrap.o Sources/LiveActivity/Bootstrap.c
+swiftc -target arm64-apple-ios16.2 -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk -O -swift-version 5 -module-name CodaPluginsLiveActivityV2 -emit-library -o /Users/runner/work/coda-plugins/coda-plugins/build/CodaLiveActivity.dylib \
+		Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
+		Sources/LiveActivity/CodaLiveActivity.swift \
+		Sources/LiveActivity/CodaLiveControlIntents.swift \
+		/Users/runner/work/coda-plugins/coda-plugins/build/CodaArtworkCapture.o \
+		/Users/runner/work/coda-plugins/coda-plugins/build/Bootstrap.o \
+		-framework UIKit -framework MediaPlayer -framework ActivityKit -framework AppIntents \
+		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
+Sources/LiveActivity/CodaLiveActivity.swift:128:31: error: cannot find 'MPMediaItemPropertyDuration' in scope
+126 |         let shownSubtitle = subtitle.isEmpty ? "Coda" : subtitle
+127 |         let titleChanged = title != lastTitle
+128 |         let duration = (info?[MPMediaItemPropertyDuration] as? NSNumber)?.doubleValue ?? 0
+    |                               `- error: cannot find 'MPMediaItemPropertyDuration' in scope
+129 |         let elapsed = (info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? NSNumber)?.doubleValue ?? 0
+130 |         let album = (info?[MPMediaItemPropertyAlbumTitle] as? String) ?? ""
+make: *** [/Users/runner/work/coda-plugins/coda-plugins/build/CodaLiveActivity.dylib] Error 1
 === app.log ===
+=== codatweak-build.log ===
 === pack.log ===
