@@ -105,15 +105,19 @@ static UIImage *CodaArtRoundImage(UIImage *image, CGSize size) {
 
 #pragma mark - 底栏方框
 
+static CGFloat CodaArtRoundAbs(CGFloat value) {
+    return value < 0 ? -value : value;
+}
+
 /// 只处理「像封面」的：正方形、边长 32~96。图标一般比这个小。
 static void CodaArtRoundRoundLayer(CALayer *layer) {
     if (!layer) return;
     CGSize size = layer.bounds.size;
     if (size.width < 32 || size.height < 32) return;
     if (size.width > 96 || size.height > 96) return;
-    if (fabs(size.width - size.height) > 4) return;
+    if (CodaArtRoundAbs(size.width - size.height) > 4) return;
     CGFloat radius = MIN(size.width, size.height) / 2.0;
-    if (layer.masksToBounds && fabs(layer.cornerRadius - radius) < 0.5) return;
+    if (layer.masksToBounds && CodaArtRoundAbs(layer.cornerRadius - radius) < 0.5) return;
     layer.cornerRadius = radius;
     layer.masksToBounds = YES;
 }
@@ -126,7 +130,7 @@ static void CodaArtRoundWalkView(UIView *view, CGFloat hotZoneY, NSInteger depth
     BOOL nearBottom = CGRectGetMinY(box) > hotZoneY;
     if (nearBottom) {
         BOOL square = view.bounds.size.width >= 32 &&
-                      fabs(view.bounds.size.width - view.bounds.size.height) <= 4;
+                      CodaArtRoundAbs(view.bounds.size.width - view.bounds.size.height) <= 4;
         BOOL glass = [view isKindOfClass:NSClassFromString(@"UIVisualEffectView")];
         BOOL image = [view isKindOfClass:UIImageView.class];
         BOOL draws = view.layer.contents != nil;
@@ -142,18 +146,23 @@ static void CodaArtRoundWalkView(UIView *view, CGFloat hotZoneY, NSInteger depth
     }
 }
 
+static UIWindow *CodaArtRoundKeyWindow(void) {
+    UIWindow *fallback = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.isKeyWindow) return window;
+            if (!fallback) fallback = window;
+        }
+    }
+    return fallback;
+}
+
 static void CodaArtRoundSweep(void) {
     if (![NSThread isMainThread]) return;
     if (!CodaArtRoundDockEnabled()) return;
 
-    UIWindow *window = nil;
-    for (UIWindow *candidate in UIApplication.sharedApplication.windows) {
-        if (candidate.isKeyWindow) {
-            window = candidate;
-            break;
-        }
-    }
-    if (!window) window = UIApplication.sharedApplication.windows.firstObject;
+    UIWindow *window = CodaArtRoundKeyWindow();
     if (!window) return;
 
     // 只看屏幕下三分之一，上面的封面和图标不碰。
@@ -165,15 +174,15 @@ static void CodaArtRoundSweep(void) {
 static void CodaArtRoundStartSweeper(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSTimer *timer = [NSTimer scheduledTimerWithTimeInterval:1.0
-                                                        repeats:YES
-                                                          block:^(NSTimer *t) {
+        NSTimer *sweeper = [NSTimer scheduledTimerWithTimeInterval:1.0
+                                                          repeats:YES
+                                                            block:^(__unused NSTimer *tick) {
             @try {
                 CodaArtRoundSweep();
             } @catch (__unused NSException *exception) {
             }
         }];
-        [[NSRunLoop mainRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];
+        [[NSRunLoop mainRunLoop] addTimer:sweeper forMode:NSRunLoopCommonModes];
         NSLog(@"[CodaPlugins/ArtRound] 底栏方框巡检已启动");
     });
 }
@@ -181,6 +190,27 @@ static void CodaArtRoundStartSweeper(void) {
 #pragma mark - 拦截
 
 static IMP gCodaArtRoundOriginalSetNowPlayingInfo = NULL;
+
+static MPMediaItemArtwork *CodaArtRoundWrap(MPMediaItemArtwork *original) {
+    if (![original isKindOfClass:MPMediaItemArtwork.class]) return original;
+
+    MPMediaItemArtwork *cached = objc_getAssociatedObject(original, CodaArtRoundCacheKey);
+    if ([cached isKindOfClass:MPMediaItemArtwork.class]) return cached;
+
+    CGSize bounds = CGSizeMake(2048, 2048);
+
+    CGFloat maxSize = CodaArtRoundMaxSize();
+    MPMediaItemArtwork *wrapped = [[MPMediaItemArtwork alloc] initWithBoundsSize:bounds
+                                                                 requestHandler:^UIImage *(CGSize size) {
+        UIImage *image = [original imageWithSize:size];
+        if (!image) return image;
+        BOOL small = size.width <= maxSize && size.height <= maxSize;
+        if (!small) return image;
+        return CodaArtRoundImage(image, size);
+    }];
+    objc_setAssociatedObject(original, CodaArtRoundCacheKey, wrapped, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return wrapped;
+}
 
 static void CodaArtRoundSetNowPlayingInfo(MPNowPlayingInfoCenter *self, SEL _cmd, NSDictionary *info) {
     NSDictionary *output = info;
