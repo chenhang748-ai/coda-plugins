@@ -141,7 +141,7 @@ struct ArtworkBox: View {
 }
 
 /// 右侧声纹柱：扩展里用 TimelineView 本地每 0.4 秒轮换一组柱高，不依赖宿主推送；
-/// 暂停时显示暂停图标（和原版卡片一致）。
+/// 暂停时显示原版同款的一排小圆点。
 struct EqualizerBars: View {
     let playing: Bool
     let phase: Int
@@ -175,8 +175,15 @@ struct EqualizerBars: View {
                     }
                 }
             } else {
-                Image(systemName: "pause.fill")
-                    .font(.system(size: height * 0.62, weight: .semibold))
+                // 暂停态参考原版卡片：不显示暂停双竖线，显示一排小圆点。
+                HStack(spacing: max(2, height * 0.12)) {
+                    ForEach(0..<6, id: \.self) { _ in
+                        Circle()
+                            .fill(Color.primary.opacity(0.38))
+                            .frame(width: max(2, height * 0.15), height: max(2, height * 0.15))
+                    }
+                }
+                .frame(height: height)
             }
         }
         .frame(height: height)
