@@ -51,7 +51,7 @@ NEW_OPEN = """            .sheet(isPresented: $updater.showSheet) {
             }"""
 OLD_MINI_PAD = """        .padding(.horizontal, presentation.isInline ? 8 : 12)
         .padding(.vertical, presentation.isInline ? 3 : 6)"""
-NEW_MINI_PAD = """        .padding(.horizontal, presentation.isInline ? 3 : 6)
+NEW_MINI_PAD = """        .padding(.horizontal, presentation.isInline ? 3 : 3.5)
         .padding(.vertical, presentation.isInline ? 3 : 6)"""
 
 

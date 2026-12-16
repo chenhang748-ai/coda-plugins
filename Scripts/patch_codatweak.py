@@ -61,6 +61,7 @@ def main():
         if n == 0: raise SystemExit("找不到封面尺寸锚点")
     t = t.replace("constraintEqualToAnchor:capsule.contentView.leadingAnchor constant:8", "constraintEqualToAnchor:capsule.contentView.leadingAnchor constant:kCoverInset")
     t = t.replace("constraintEqualToAnchor:glass.contentView.leadingAnchor constant:8", "constraintEqualToAnchor:glass.contentView.leadingAnchor constant:kCoverInset")
+    t = re.sub(r"(cover\.leadingAnchor constraintEqualToAnchor:content\.leadingAnchor constant:)[0-9.]+", r"\g<1>0", t)
     if PLAY_NEW not in t:
         if PLAY_OLD not in t: raise SystemExit("找不到播放键初始图标锚点")
         t = t.replace(PLAY_OLD, PLAY_NEW, 1)
