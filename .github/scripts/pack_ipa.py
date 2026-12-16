@@ -43,7 +43,7 @@ stage = os.path.join(OUT, "Payload")
 if os.path.isdir(stage): shutil.rmtree(stage)
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
-ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v80.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v81.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(stage):
         for fn in files:
