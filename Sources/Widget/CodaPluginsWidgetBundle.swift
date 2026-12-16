@@ -4,7 +4,8 @@ import UIKit
 import WidgetKit
 
 // 深链用本插件合集专用的 scheme（coda-plugins-x），而不用 coda / coda-plugins。
-private let codaOpenURL = URL(string: "coda-plugins-x://open")
+private let codaOpenURL = URL(string: "coda-plugins-x://open")!
+private let codaAirPlayURL = URL(string: "coda-plugins-x://airplay")!
 
 @main
 struct CodaPluginsWidgetBundle: WidgetBundle {
@@ -22,7 +23,6 @@ struct CodaPluginsLiveActivityWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    // 展开态里整块区域用 openAppWhenRun 的按钮打开宿主 Coda。
                     CodaOpenLink(url: codaOpenURL) {
                         ArtworkBox(base64: context.state.artworkBase64, size: 52)
                     }
@@ -66,40 +66,41 @@ struct CodaPluginsLiveActivityWidget: Widget {
                 }
             } compactLeading: {
                 ArtworkBox(base64: context.state.artworkBase64, size: 27, circle: true)
+                    .widgetURL(codaOpenURL)
             } compactTrailing: {
                 EqualizerBars(playing: context.state.isPlaying,
                               phase: context.state.wavePhase,
                               height: 16)
+                    .widgetURL(codaOpenURL)
             } minimal: {
                 ArtworkBox(base64: context.state.artworkBase64, size: 22, circle: true)
+                    .widgetURL(codaOpenURL)
             }
-            // 实时活动仍然设置 widgetURL，点空白区域时按 coda-plugins-x://open 打开 Coda；
-            // 按钮则走 openAppWhenRun 的 LiveActivityIntent 直接拉起宿主进程。
+            // 锁屏、紧凑态与最小态都直接挂 widgetURL，点击时由系统按 coda-plugins-x://open
+            // 交给当前宿主 App；展开态的非按钮区域用 SwiftUI Link（见上方）。
             .widgetURL(codaOpenURL)
         }
     }
 }
 
-/// 灵动岛展开态 / 锁屏卡片里的打开 Coda 入口。
-/// iOS 17 起用 openAppWhenRun 的 LiveActivityIntent 按钮，系统直接拉起宿主 App。
+/// 灵动岛展开态里打开 Coda 的入口。
+/// 打开 App 必须走 SwiftUI 的 Link / widgetURL（系统按深链拉起宿主），
+/// 不能用 Button(intent:)：LiveActivityIntent 按钮只负责执行动作，openAppWhenRun
+/// 在锁屏/灵动岛上不会可靠地把 App 拉到前台，点击会表现为没反应。
 struct CodaOpenLink<Content: View>: View {
-    let url: URL?
+    let url: URL
     let content: () -> Content
 
-    init(url: URL?, @ViewBuilder content: @escaping () -> Content) {
+    init(url: URL, @ViewBuilder content: @escaping () -> Content) {
         self.url = url
         self.content = content
     }
 
     var body: some View {
-        if #available(iOS 17.0, *) {
-            Button(intent: CodaLiveOpenIntent()) {
-                content()
-            }
-            .buttonStyle(.plain)
-        } else {
+        Link(destination: url) {
             content()
         }
+        .buttonStyle(.plain)
     }
 }
 
@@ -283,7 +284,9 @@ struct TransportControls: View {
                         .frame(width: 36, height: 32)
                         .contentShape(Rectangle())
                 }
-                Button(intent: CodaLiveAirPlayIntent()) {
+                // 隔空播放要弹系统面板，必须走 Link 深链把宿主 App 拉到前台再弹；
+                // 用 Button(intent:) 在扩展进程里执行拿不到前台窗口，点了会没反应。
+                Link(destination: codaAirPlayURL) {
                     Image(systemName: "airplayaudio")
                         .font(.system(size: symbolSize, weight: .medium))
                         .frame(width: 36, height: 32)
@@ -302,32 +305,30 @@ private struct LockScreenCard: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            // 锁屏卡片整体带 widgetURL（在 ActivityConfiguration 上），按钮另外走 openAppWhenRun。
-            CodaOpenLink(url: codaOpenURL) {
-                HStack(spacing: 12) {
-                    ArtworkBox(base64: state.artworkBase64, size: 56)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(state.title)
-                            .font(.headline)
-                            .lineLimit(1)
-                        Text(state.subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    EqualizerBars(playing: state.isPlaying,
-                                  phase: state.wavePhase,
-                                  height: 20)
+            // 锁屏卡片整体在 ActivityConfiguration 上挂了 widgetURL；歌名/封面/进度
+            // 区域故意不再包 Button(intent:)——按钮会拦截点击，而打开 App 只能靠
+            // widgetURL / Link，否则点歌名只会执行空 Intent、没有任何界面反应。
+            HStack(spacing: 12) {
+                ArtworkBox(base64: state.artworkBase64, size: 56)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(state.title)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text(state.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 8)
+                EqualizerBars(playing: state.isPlaying,
+                              phase: state.wavePhase,
+                              height: 20)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            ProgressRow(state: state)
+                .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
-            }
-            CodaOpenLink(url: codaOpenURL) {
-                ProgressRow(state: state)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
-            }
             TransportControls(state: state, spacing: 30, symbolSize: 22)
         }
         .padding(16)

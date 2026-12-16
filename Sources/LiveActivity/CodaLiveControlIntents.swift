@@ -154,7 +154,18 @@ enum CodaLiveFavoriteStore {
             // 乐观返回翻转值，真正状态由宿主下一拍读到后刷新。
             return !localLoved()
         }
-        return toggleLocal()
+        // 扩展进程里拿不到宿主主程序里的 CodaLiveBridge；发 Darwin 通知让
+        // CodaLiveActivity.dylib 在宿主进程内调用 AccountStore.toggleLike，
+        // 这样收藏才真正写进 Coda 的「我喜欢的音乐」，而不是改扩展沙盒里的本地值。
+        codaPostDarwinNotification("com.lanrenwanji.coda.toggleLike")
+        return !localLoved()
+    }
+
+    private static func codaPostDarwinNotification(_ name: String) {
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterPostNotification(center,
+                                             CFNotificationName(name as CFString),
+                                             nil, nil, true)
     }
 
     private static var plistURL: URL? {
