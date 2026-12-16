@@ -91,7 +91,7 @@ final class CodaLyricBatchLoader {
             cachedPath = best.path
             cachedEntries = best.entries
             NSLog("[CodaPlugins/LiveActivity] 歌词缓存命中 score=%d file=%@ lines=%lu",
-                  best.score, (best.path as NSString).lastPathComponent, (unsigned long)best.entries.count)
+                  best.score, (best.path as NSString).lastPathComponent, best.entries.count)
             return best.entries
         }
         return []

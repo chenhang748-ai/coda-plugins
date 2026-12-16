@@ -336,7 +336,7 @@ final class CodaLiveActivityController {
             lastPushedLoved = loved
             queuedLyricKey = currentLyricKey
             NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@ 歌词批次=%lu句",
-                  title, (unsigned long)(currentLyricTexts?.count ?? 0))
+                  title, currentLyricTexts?.count ?? 0)
         } catch {
             activity = nil
             NSLog("[CodaPlugins/LiveActivity] 创建失败：%@", error.localizedDescription)
