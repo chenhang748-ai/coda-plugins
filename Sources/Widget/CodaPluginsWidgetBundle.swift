@@ -3,7 +3,6 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-// 深链用本插件合集专用的 scheme（coda-plugins-x），而不用 coda / coda-plugins。
 private let codaOpenURL = URL(string: "coda-plugins-x://open")!
 private let codaAirPlayURL = URL(string: "coda-plugins-x://airplay")!
 
@@ -64,7 +63,6 @@ struct CodaPluginsLiveActivityWidget: Widget {
                     .padding(.bottom, 2)
                 }
             } compactLeading: {
-                // 缩小到系统胶囊安全高度内，避免 34pt 圆形封面上下被灵动岛裁掉。
                 ArtworkBox(base64: context.state.artworkBase64, size: 26, circle: true)
                     .widgetURL(codaOpenURL)
             } compactTrailing: {
@@ -76,17 +74,11 @@ struct CodaPluginsLiveActivityWidget: Widget {
                 ArtworkBox(base64: context.state.artworkBase64, size: 22, circle: true)
                     .widgetURL(codaOpenURL)
             }
-            // 锁屏、紧凑态与最小态都直接挂 widgetURL，点击时由系统按 coda-plugins-x://open
-            // 交给当前宿主 App；展开态的非按钮区域用 SwiftUI Link（见上方）。
             .widgetURL(codaOpenURL)
         }
     }
 }
 
-/// 灵动岛展开态里打开 Coda 的入口。
-/// 打开 App 必须走 SwiftUI 的 Link / widgetURL（系统按深链拉起宿主），
-/// 不能用 Button(intent:)：LiveActivityIntent 按钮只负责执行动作，openAppWhenRun
-/// 在锁屏/灵动岛上不会可靠地把 App 拉到前台，点击会表现为没反应。
 struct CodaOpenLink<Content: View>: View {
     let url: URL
     let content: () -> Content
@@ -104,36 +96,17 @@ struct CodaOpenLink<Content: View>: View {
     }
 }
 
-/// 卡片本地歌词标题：宿主每次下发一小段歌词时间轴，这里按本地时间逐句切换。
 struct LyricTitleText: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
     var font: Font = .headline
 
-    private func displayedTitle(at date: Date) -> String {
-        guard let times = state.lyricTimes, let texts = state.lyricTexts,
-              !times.isEmpty, times.count == texts.count else { return state.title }
-        var elapsed = state.elapsed
-        if state.isPlaying {
-            elapsed += max(0, date.timeIntervalSince(state.timestamp))
-        }
-        guard elapsed + 0.15 >= times[0] else { return state.title }
-        var index = 0
-        for i in 0..<times.count {
-            if times[i] <= elapsed + 0.15 { index = i } else { break }
-        }
-        return texts[index]
-    }
-
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { context in
-            Text(displayedTitle(at: context.date))
-                .font(font)
-                .lineLimit(1)
-        }
+        Text(state.title)
+            .font(font)
+            .lineLimit(1)
     }
 }
 
-/// 封面：展开态 / 锁屏是圆角方形（原版样式），灵动岛紧凑态和最小态裁成正圆。
 struct ArtworkBox: View {
     let base64: String?
     let size: CGFloat
@@ -170,60 +143,35 @@ struct ArtworkBox: View {
     }
 }
 
-/// 右侧声纹柱：用系统时间驱动的 ProgressView 进度换算成正弦柱高，
-/// 锁屏/灵动岛由系统持续刷新，不依赖宿主推送，也不会被后台挂起停住；
-/// 暂停时显示原版同款的一排小圆点。
-struct WaveBarProgressStyle: ProgressViewStyle {
-    let barHeight: CGFloat
-    let index: Int
-    let phase: Int
-
-    func makeBody(configuration: Configuration) -> some View {
-        let fraction = max(0, min(1, configuration.fractionCompleted ?? 0))
-        let cycles = [2100.0, 2800.0, 2400.0, 3200.0, 2600.0][index % 5]
-        let angle = fraction * cycles * 2 * Double.pi
-            + Double(phase % 16) * 0.7 + Double(index) * 1.15
-        let level = 0.22 + 0.78 * (0.5 + 0.5 * sin(angle))
-        return GeometryReader { geo in
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                Capsule(style: .continuous)
-                    .fill(Color.primary)
-                    .frame(width: max(2, geo.size.width),
-                           height: max(3, barHeight * CGFloat(level)))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        }
-    }
-}
-
 struct EqualizerBars: View {
     let playing: Bool
     let phase: Int
     var height: CGFloat = 20
 
+    private static let patterns: [[CGFloat]] = [
+        [0.35, 0.90, 0.55, 1.00, 0.45],
+        [0.80, 0.45, 0.95, 0.50, 0.70],
+        [0.55, 1.00, 0.40, 0.75, 0.60],
+        [1.00, 0.60, 0.85, 0.35, 0.90],
+        [0.45, 0.70, 1.00, 0.55, 0.40],
+        [0.90, 0.40, 0.65, 0.95, 0.50],
+        [0.60, 0.85, 0.45, 0.70, 1.00],
+        [0.75, 0.50, 1.00, 0.60, 0.35],
+    ]
+
     var body: some View {
         Group {
             if playing {
+                let ratios = Self.patterns[abs(phase) % Self.patterns.count]
                 let barWidth = max(2, height * 0.16)
-                let spacing = max(1.5, barWidth * 0.85)
-                let now = Date()
-                let window = now...now.addingTimeInterval(28_800)
-                HStack(alignment: .bottom, spacing: spacing) {
-                    ForEach(0..<5, id: \.self) { index in
-                        ProgressView(timerInterval: window, countsDown: false) {
-                            EmptyView()
-                        } currentValueLabel: {
-                            EmptyView()
-                        }
-                        .progressViewStyle(WaveBarProgressStyle(barHeight: height,
-                                                                index: index,
-                                                                phase: phase))
-                        .frame(width: barWidth, height: height)
+                HStack(alignment: .center, spacing: max(1.5, barWidth * 0.85)) {
+                    ForEach(0..<ratios.count, id: \.self) { index in
+                        Capsule(style: .continuous)
+                            .fill(Color.primary)
+                            .frame(width: barWidth, height: max(3, height * ratios[index]))
                     }
                 }
             } else {
-                // 暂停态参考原版卡片：不显示暂停双竖线，显示一排小圆点。
                 HStack(spacing: max(2, height * 0.12)) {
                     ForEach(0..<6, id: \.self) { _ in
                         Circle()
@@ -238,8 +186,6 @@ struct EqualizerBars: View {
     }
 }
 
-/// 进度行：左边已播放、中间细胶囊进度条、右边负剩余，和原版一样一行排开；
-/// 进度条和数字都由扩展本地按时间推算（每秒刷新），不依赖宿主推送，暂停时自然冻结。
 struct ProgressRow: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
 
@@ -248,19 +194,46 @@ struct ProgressRow: View {
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 
-    private func elapsed(at date: Date) -> Double {
-        guard state.duration > 0 else { return 0 }
-        var value = state.elapsed
-        if state.isPlaying {
-            value += max(0, date.timeIntervalSince(state.timestamp))
-        }
-        return min(max(value, 0), state.duration)
+    private var startDate: Date {
+        state.timestamp.addingTimeInterval(-max(0, state.elapsed))
+    }
+
+    private var endDate: Date {
+        startDate.addingTimeInterval(max(0, state.duration))
     }
 
     var body: some View {
         if state.duration > 0.5 {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let now = elapsed(at: context.date)
+            if state.isPlaying, endDate > startDate {
+                let interval = startDate...endDate
+                HStack(spacing: 10) {
+                    Text(timerInterval: interval, pauseTime: nil, countsDown: false, showsHours: false)
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(minWidth: 32, alignment: .leading)
+
+                    ProgressView(timerInterval: interval, countsDown: false) {
+                        EmptyView()
+                    } currentValueLabel: {
+                        EmptyView()
+                    }
+                    .progressViewStyle(.linear)
+                    .tint(.primary)
+                    .frame(maxWidth: .infinity)
+
+                    HStack(spacing: 0) {
+                        Text("-")
+                        Text(timerInterval: interval, pauseTime: nil, countsDown: true, showsHours: false)
+                    }
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(minWidth: 40, alignment: .trailing)
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                let now = min(max(state.elapsed, 0), state.duration)
                 let remaining = max(0, state.duration - now)
                 let fraction = state.duration > 0 ? now / state.duration : 0
                 HStack(spacing: 10) {
@@ -294,9 +267,6 @@ struct ProgressRow: View {
     }
 }
 
-/// 收藏 / 上一首 / 播放暂停 / 下一首 / 隔空播放，五个按钮和原版卡片一致。
-/// 播放控制走 MediaRemote；收藏调用宿主 AccountStore 写真实曲库；
-/// 隔空播放打开宿主并弹出系统播放设备面板。
 struct TransportControls: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
     var spacing: CGFloat = 26
@@ -331,8 +301,6 @@ struct TransportControls: View {
                         .frame(width: 36, height: 32)
                         .contentShape(Rectangle())
                 }
-                // 隔空播放要弹系统面板，必须走 Link 深链把宿主 App 拉到前台再弹；
-                // 用 Button(intent:) 在扩展进程里执行拿不到前台窗口，点了会没反应。
                 Link(destination: codaAirPlayURL) {
                     Image(systemName: "airplayaudio")
                         .font(.system(size: symbolSize, weight: .medium))

@@ -3,22 +3,14 @@ import Foundation
 import MediaPlayer
 import UIKit
 
-// 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.11"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.12"
 
-// CodaArtworkCapture.m 里提供的两个函数：直接问 Coda 建好的 MPMediaItemArtwork 要原图。
 @_silgen_name("CodaArtworkCapturedImage")
 private func codaArtworkCapturedImage(_ side: Double) -> UnsafeMutableRawPointer?
 
 @_silgen_name("CodaArtworkCaptureGeneration")
 private func codaArtworkCaptureGeneration() -> Int
 
-/// 宿主进程里的实时活动控制器。
-///
-/// 不 hook Coda 的 Swift 内部（PlayerService 是纯 Swift 类，没有 ObjC 可见性），
-/// 而是每 0.25 秒读一次 MPNowPlayingInfoCenter —— Coda 在播放/暂停/切歌时都会更新它。
-/// 封面除了读 nowPlayingInfo，还会用 CodaArtworkCapture 捕到的原图兜底：
-/// 歌词插件每次换句都会重写 nowPlayingInfo，回读里不一定还有能用的封面对象。
 @available(iOS 16.2, *)
 @MainActor
 final class CodaLiveActivityController {
@@ -46,16 +38,12 @@ final class CodaLiveActivityController {
     private var isUpdating = false
     private var lastUpdateStart = Date.distantPast
     private let lyricLoader = CodaLyricBatchLoader()
+    private let backgroundKeeper = CodaBackgroundKeeper()
+    private var lastWavePush = Date.distantPast
     private var currentLyricTimes: [Double]?
     private var currentLyricTexts: [String]?
     private var currentLyricKey = ""
     private var queuedLyricKey = ""
-
-    // 封面跟踪：
-    // - 歌曲身份用「专辑 + 时长」判断（歌词插件会不停改 title / artist，不能用它们）；
-    // - 换歌后必须等 Coda 建出新的 MPMediaItemArtwork（或 nowPlayingInfo 里已经有封面）才认封面，
-    //   避免新歌还没加载完时把上一首的封面顶上去；
-    // - 歌词每换一行 title 都会变，但封面不动，不能跟着清空。
     private var lastTrackKey = ""
     private var acceptedArtworkGen = 0
     private var artworkReady = false
@@ -63,8 +51,6 @@ final class CodaLiveActivityController {
     private var lastLoggedArtworkState = ""
 
     private init() {}
-
-    // MARK: - 生命周期
 
     nonisolated static func registerObservers() {
         let center = NotificationCenter.default
@@ -77,8 +63,6 @@ final class CodaLiveActivityController {
                            object: nil, queue: .main, using: handler)
         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
                            object: nil, queue: .main, using: handler)
-        // 正常退出 App 时收起卡片；被系统/用户上滑强杀时 iOS 不给进程执行机会，
-        // 无法在那一刻主动 end，这是 ActivityKit 的系统限制。
         center.addObserver(forName: UIApplication.willTerminateNotification,
                            object: nil, queue: .main) { _ in
             Task { @MainActor in
@@ -95,9 +79,9 @@ final class CodaLiveActivityController {
             NSLog("[CodaPlugins/LiveActivity] 系统未开启实时活动")
             return
         }
-        // 上次进程留下的同款活动直接接过来继续用，避免锁屏上出现两张卡。
         if activity == nil, let existing = Activity<CodaPluginsActivityAttributesV2>.activities.first {
             activity = existing
+            backgroundKeeper.start()
         }
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
@@ -112,8 +96,6 @@ final class CodaLiveActivityController {
         NSLog("[CodaPlugins/LiveActivity] 已启动 %@", codaLiveVersionMark)
     }
 
-    // MARK: - 同步 now-playing
-
     private func tick() {
         guard CodaLiveActivityConfig.enabled else {
             end()
@@ -127,8 +109,6 @@ final class CodaLiveActivityController {
         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let subtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let rate = (info?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber)?.doubleValue ?? 0
-        // 暂停判定：优先看系统的 playbackState，暂停/停止都算没在播；
-        // 避免歌词插件回写 nowPlayingInfo 时残留的 playbackRate 让卡片以为还在播、进度条继续走。
         let playbackState = center.playbackState
         let playing: Bool
         if playbackState == .paused || playbackState == .stopped {
@@ -154,7 +134,6 @@ final class CodaLiveActivityController {
             loved = nowLoved
         }
 
-        // —— 歌曲身份：专辑 + 时长 ——
         let trackKey = "\(album)|\(Int(duration.rounded()))"
         let trackChanged = trackKey != lastTrackKey
         if trackChanged {
@@ -169,7 +148,6 @@ final class CodaLiveActivityController {
             queuedLyricKey = ""
         }
 
-        // —— 封面 ——
         let gen = Int(codaArtworkCaptureGeneration())
         let hasInfoArtwork = (info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork) != nil
         if gen > acceptedArtworkGen || hasInfoArtwork {
@@ -192,8 +170,6 @@ final class CodaLiveActivityController {
                   artworkState, artworkReady ? "是" : "否", gen)
         }
 
-        // 从歌词插件缓存里取一段连续歌词（约 6 句）随状态下发，卡片本地按进度切句。
-        // 这样宿主每 ~15-20 秒才需要更新一次 ActivityKit，不会每句歌词都 update 被系统限流。
         let batch = lyricLoader.batch(trackKey: trackKey, title: title,
                                       subtitle: shownSubtitle, elapsed: elapsed)
         currentLyricTimes = batch?.times
@@ -203,7 +179,6 @@ final class CodaLiveActivityController {
             let times = batch.times.map { String(format: "%.2f", $0) }.joined(separator: ",")
             return times + "|" + batch.texts.joined(separator: "\u{1F}")
         }()
-        let hasLyricBatch = currentLyricTexts != nil
 
         if activity == nil {
             request(title: title, subtitle: shownSubtitle, playing: playing,
@@ -212,11 +187,6 @@ final class CodaLiveActivityController {
             return
         }
 
-        // 只推真正变化的内容。刷新策略：
-        // 1) 切歌 / 播放暂停 / 收藏 / 拖动进度 / 封面变化属于关键事件，立即更新；
-        // 2) 有歌词批次时逐句换 title 完全在卡片本地完成；没有批次才退回推 title；
-        // 3) 去掉 15 秒定时兜底（进度条和声纹已由卡片本地 TimelineView 驱动）；
-        // 4) 轮询 0.25 秒，关键事件低延迟，普通更新仍保持 0.75 秒最小间隔。
         let expectedElapsed: Double = {
             guard pushedElapsed > 0 || pushedTimestamp.timeIntervalSince1970 > 0 else { return elapsed }
             let advance = lastPlaying ? Date().timeIntervalSince(pushedTimestamp) : 0
@@ -230,19 +200,20 @@ final class CodaLiveActivityController {
         let critical = trackChanged || playing != lastPlaying
             || artChanged || loveChanged || durationChanged || seeked
         let lyricBlockChanged = currentLyricKey != queuedLyricKey
-        // 有歌词批次时，逐句换 title 由卡片本地处理，不再触发 ActivityKit 更新；
-        // 没有批次（缓存不可用）才退回用 title 变化推送。
-        let titleNeedsUpdate = !hasLyricBatch && titleChanged
-        let changed = lyricBlockChanged || titleNeedsUpdate || subtitleChanged || critical
+        // 有后台定位保活后，歌词逐句变化直接推送，由更新队列合并限速，不再依赖卡片本地时间线。
+        let titleNeedsUpdate = titleChanged
+        let waveDue = playing && Date().timeIntervalSince(lastWavePush) >= 1.5
+        if waveDue {
+            wavePhase = (wavePhase + 1) % 64
+            lastWavePush = Date()
+        }
+        let changed = lyricBlockChanged || titleNeedsUpdate || subtitleChanged || critical || waveDue
         if changed {
             update(title: title, subtitle: shownSubtitle, playing: playing,
                    duration: duration, elapsed: elapsed, critical: critical || lyricBlockChanged)
         }
     }
 
-    // MARK: - ActivityKit
-
-    /// 封面优先用捕到的 Coda 封面原图（方形），取不到再读 nowPlayingInfo。
     private static func artworkImage(from info: [String: Any]?) -> UIImage? {
         if let raw = codaArtworkCapturedImage(1024) {
             let image = Unmanaged<UIImage>.fromOpaque(raw).takeUnretainedValue()
@@ -262,9 +233,6 @@ final class CodaLiveActivityController {
         return nil
     }
 
-    /// 把封面裁成正方形再压成小 JPEG，base64 后传给卡片。
-    /// 卡片状态上限约 4KB：现在还要塞一小批歌词时间轴，封面 base64 限制到 2600 字符，
-    /// 从 128px 起逐档缩图降质，保证整个状态不会被系统判超限丢掉。
     private static func artworkBase64(from info: [String: Any]?) -> String? {
         guard let source = artworkImage(from: info) else { return nil }
         let sides: [CGFloat] = [128, 112, 96, 84, 72, 64, 56, 48]
@@ -280,7 +248,6 @@ final class CodaLiveActivityController {
         return nil
     }
 
-    /// 裁成正方形并缩到 side×side，避免把 1024 的大图直接编码。
     private static func square(_ image: UIImage, side: CGFloat) -> UIImage {
         let size = CGSize(width: side, height: side)
         let format = UIGraphicsImageRendererFormat.default()
@@ -335,6 +302,8 @@ final class CodaLiveActivityController {
             pushedTimestamp = Date()
             lastPushedLoved = loved
             queuedLyricKey = currentLyricKey
+            lastWavePush = Date()
+            backgroundKeeper.start()
             NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@ 歌词批次=%lu句",
                   title, currentLyricTexts?.count ?? 0)
         } catch {
@@ -343,8 +312,6 @@ final class CodaLiveActivityController {
         }
     }
 
-    /// 把状态送入发送队列。`critical` 为 true 时立即发（仅与上一次发送保持
-    /// 0.2 秒最小间隔）；普通更新最大 0.75 秒发一次，期间只保留最新状态。
     private func update(title: String, subtitle: String, playing: Bool,
                         duration: Double, elapsed: Double, critical: Bool) {
         guard activity != nil else { return }
@@ -358,7 +325,6 @@ final class CodaLiveActivityController {
         lastPushedLoved = loved
         var contentState = state(title: title, subtitle: subtitle, playing: playing,
                                  duration: duration, elapsed: elapsed)
-        // 卡片状态整包不能超过 4KB（留 100 字节余量）：超了宁可不带封面，也别让整次更新被系统丢掉。
         if let encoded = try? JSONEncoder().encode(contentState), encoded.count > 3_900 {
             contentState.artworkBase64 = nil
         }
@@ -388,6 +354,7 @@ final class CodaLiveActivityController {
     }
 
     private func end() {
+        backgroundKeeper.stop()
         guard activity != nil || !Activity<CodaPluginsActivityAttributesV2>.activities.isEmpty else { return }
         lastTitle = ""
         lastSubtitle = ""
@@ -416,7 +383,6 @@ final class CodaLiveActivityController {
     }
 }
 
-/// 读取 Documents/CodaPlugins.plist 里的 LiveActivityEnabled，默认开启。
 enum CodaLiveActivityConfig {
     static var enabled: Bool {
         guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
@@ -439,7 +405,6 @@ enum CodaLiveActivityConfig {
     }
 }
 
-/// dyld 加载 dylib 时由 Bootstrap.c 调用。
 @_cdecl("CodaLiveActivityBootstrap")
 public func CodaLiveActivityBootstrap() {
     if #available(iOS 16.2, *) {
