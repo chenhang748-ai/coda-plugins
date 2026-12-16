@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""用新插件替换 0.1.8-beta1 基础包里的旧插件，重新打 IPA。
-
-用法: pack_018.py <0.1.8 基础 ipa> <插件 build 目录> <输出目录> <临时目录>
-"""
 import os, plistlib, shutil, sys, zipfile
 
 BASE_IPA, PLUGINS, OUT, WORK = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
@@ -18,19 +14,16 @@ if not os.path.isdir(APP):
 
 fw = os.path.join(APP, "Frameworks")
 os.makedirs(fw, exist_ok=True)
-for name in ["CodaPluginShelf.dylib", "CodaAutoPlay.dylib", "CodaArtRound.dylib",
-             "CodaLiveActivity.dylib", "CodaTweak.dylib"]:
+for name in ["CodaPluginShelf.dylib", "CodaAutoPlay.dylib", "CodaArtRound.dylib", "CodaLiveActivity.dylib", "CodaTweak.dylib"]:
     src = os.path.join(PLUGINS, name)
     if not os.path.exists(src):
         raise SystemExit("缺少插件 " + src)
     shutil.copyfile(src, os.path.join(fw, name))
-    print("替换 Frameworks/%s" % name)
 
 lyrics = os.path.join(PLUGINS, "CodaLyricsEnhance.dylib")
 if not os.path.exists(lyrics):
     raise SystemExit("缺少歌词增强")
 shutil.copyfile(lyrics, os.path.join(APP, "CodaLyrics.dylib"))
-print("替换 CodaLyrics.dylib")
 
 appex_src = os.path.join(PLUGINS, "CodaPluginsLiveActivity.appex")
 plug_dir = os.path.join(APP, "PlugIns")
@@ -48,7 +41,6 @@ with open(os.path.join(appex_dst, "Info.plist"), "rb") as fh:
 ext["CFBundleIdentifier"] = app_id + ".CodaPluginsLiveActivity"
 with open(os.path.join(appex_dst, "Info.plist"), "wb") as fh:
     plistlib.dump(ext, fh, fmt=plistlib.FMT_BINARY)
-print("0.1.8 扩展 Bundle ID:", ext["CFBundleIdentifier"])
 
 info["NSSupportsLiveActivities"] = True
 info["NSSupportsLiveActivitiesFrequentUpdates"] = True
@@ -74,19 +66,17 @@ with open(os.path.join(APP, "Info.plist"), "wb") as fh:
 sig = os.path.join(APP, "_CodeSignature")
 if os.path.isdir(sig):
     shutil.rmtree(sig)
-
 for dirpath, dirs, files in os.walk(APP):
     for fn in files:
         if fn.endswith(".dylib") or fn == "CodaIOS" or fn == "CodaPluginsLiveActivity":
             os.chmod(os.path.join(dirpath, fn), 0o755)
 
 os.makedirs(OUT, exist_ok=True)
-out_ipa = os.path.join(OUT, "Coda-0.1.8-beta1-Plugins-v73.ipa")
+out_ipa = os.path.join(OUT, "Coda-0.1.8-beta1-Plugins-v74.ipa")
 if os.path.exists(out_ipa):
     os.remove(out_ipa)
-payload_root = os.path.join(WORK, "Payload")
 with zipfile.ZipFile(out_ipa, "w") as z:
-    for base, dirs, files in os.walk(payload_root):
+    for base, dirs, files in os.walk(os.path.join(WORK, "Payload")):
         for fn in files:
             full = os.path.join(base, fn)
             rel = os.path.relpath(full, WORK).replace(os.sep, "/")

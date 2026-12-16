@@ -9,18 +9,18 @@ def run(*args):
     r = subprocess.run(args, capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit("失败: %s\n%s\n%s" % (args, r.stdout, r.stderr))
-    print(r.stdout.strip() or r.stderr.strip())
 
 fw = os.path.join(APP, "Frameworks")
 os.makedirs(fw, exist_ok=True)
-
+kept = []
 for name in LOAD:
     src = os.path.join(PLUGINS, name)
     if os.path.exists(src):
         shutil.copyfile(src, os.path.join(fw, name))
+        kept.append(name)
     else:
         print("跳过缺失的插件:", name)
-        LOAD.remove(name)
+LOAD = kept
 
 lyrics = os.path.join(PLUGINS, "CodaLyricsEnhance.dylib")
 if os.path.exists(lyrics):
@@ -45,25 +45,19 @@ try:
     ext_info["CFBundleIdentifier"] = app_bundle_id + ".CodaPluginsLiveActivity"
     with open(ext_plist_path, "wb") as fh:
         plistlib.dump(ext_info, fh, fmt=plistlib.FMT_BINARY)
-    print("扩展 Bundle ID:", ext_info["CFBundleIdentifier"])
 except Exception as exc:
     print("改写扩展 Bundle ID 失败:", exc)
 
 exe = os.path.join(APP, "CodaIOS")
 for name in LOAD:
-    run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe,
-        "@executable_path/Frameworks/" + name)
-run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe,
-    "@executable_path/CodaLyrics.dylib")
+    run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe, "@executable_path/Frameworks/" + name)
+run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe, "@executable_path/CodaLyrics.dylib")
 run(sys.executable, os.path.join(ROOT, "Scripts", "patch_plist.py"), os.path.join(APP, "Info.plist"))
 
 for dirpath, dirs, files in os.walk(APP):
     for fn in files:
         if fn.endswith(".dylib") or fn == "CodaIOS" or fn == "CodaPluginsLiveActivity":
             os.chmod(os.path.join(dirpath, fn), 0o755)
-
-meta = os.path.join(APP, "Metadata.appintents")
-print("Metadata.appintents 存在:", os.path.isdir(meta))
 
 os.makedirs(OUT, exist_ok=True)
 stage = os.path.join(OUT, "Payload")
@@ -72,7 +66,7 @@ if os.path.isdir(stage):
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
 
-ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v73.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v74.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(OUT):
         for fn in files:
