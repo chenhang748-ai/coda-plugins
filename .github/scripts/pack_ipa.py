@@ -24,14 +24,12 @@ if os.path.isdir(appex_dst): shutil.rmtree(appex_dst)
 shutil.copytree(appex_src, appex_dst)
 try:
     import plistlib
-    with open(os.path.join(APP, "Info.plist"), "rb") as fh:
-        app_bundle_id = plistlib.load(fh).get("CFBundleIdentifier", "wow.caicai.coda")
+    with open(os.path.join(APP, "Info.plist"), "rb") as fh: app_bundle_id = plistlib.load(fh).get("CFBundleIdentifier", "wow.caicai.coda")
     ext_plist_path = os.path.join(appex_dst, "Info.plist")
     with open(ext_plist_path, "rb") as fh: ext_info = plistlib.load(fh)
     ext_info["CFBundleIdentifier"] = app_bundle_id + ".CodaPluginsLiveActivity"
     with open(ext_plist_path, "wb") as fh: plistlib.dump(ext_info, fh, fmt=plistlib.FMT_BINARY)
-except Exception as exc:
-    print("改写扩展 Bundle ID 失败:", exc)
+except Exception as exc: print("改写扩展 Bundle ID 失败:", exc)
 exe = os.path.join(APP, "CodaIOS")
 for name in LOAD:
     run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe, "@executable_path/Frameworks/" + name)
@@ -39,21 +37,19 @@ run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe, "
 run(sys.executable, os.path.join(ROOT, "Scripts", "patch_plist.py"), os.path.join(APP, "Info.plist"))
 for dirpath, dirs, files in os.walk(APP):
     for fn in files:
-        if fn.endswith(".dylib") or fn in ("CodaIOS", "CodaPluginsLiveActivity"):
-            os.chmod(os.path.join(dirpath, fn), 0o755)
+        if fn.endswith(".dylib") or fn in ("CodaIOS", "CodaPluginsLiveActivity"): os.chmod(os.path.join(dirpath, fn), 0o755)
 os.makedirs(OUT, exist_ok=True)
 stage = os.path.join(OUT, "Payload")
 if os.path.isdir(stage): shutil.rmtree(stage)
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
-ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v79.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v80.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(stage):
         for fn in files:
             full = os.path.join(base, fn)
             rel = os.path.relpath(full, OUT).replace(os.sep, "/")
-            zi = zipfile.ZipInfo(rel)
-            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi = zipfile.ZipInfo(rel); zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = (0o755 if os.access(full, os.X_OK) else 0o644) << 16
             with open(full, "rb") as fh: z.writestr(zi, fh.read(), compresslevel=9)
 print("ipa", ipa, os.path.getsize(ipa))
