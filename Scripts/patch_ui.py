@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""给 Coda 0.1.7 源码打界面补丁：底部迷你播放条的封面改成圆形。
+"""给 Coda 0.1.7 源码打界面补丁：底部迷你播放条的封面改成圆形，并支持灵动岛深链。
 
-三处：
+四处：
 1. DesignSystem/Components.swift  PlayerArtworkFrame 的卡片形状：dock 用正圆。
    （iPad / Mac 的 DockedPlayerBar 走这个 modifier）
 2. Features/Player/PlayerBar.swift  DockedPlayerBar 左右内边距 16 → 12，和上下一致。
 3. Features/GlassTabBar.swift  iPhone 底栏迷你条 IOSMiniPlayerBar：
    封面从圆角 7 改成正圆，左右内边距改成和上下同值（非内联 6 / 内联 3）。
+4. Features/IOSMainWindow.swift 处理 coda-plugins-x://open 深链，直接打开正在播放页。
 
 用法：python3 Scripts/patch_ui.py <Coda 源码根目录>
 """
@@ -43,6 +44,23 @@ NEW_MINI_CLIP = """                .clipShape(Circle())
                 .mask(Circle())
                 .shadow(color: .black.opacity(0.15), radius: 4, y: 1)"""
 
+OLD_OPEN = """            .sheet(isPresented: $updater.showSheet) {
+                IOSUpdaterSheet()
+            }
+            .loginSheet(isPresented: $showLogin)"""
+
+NEW_OPEN = """            .sheet(isPresented: $updater.showSheet) {
+                IOSUpdaterSheet()
+            }
+            .loginSheet(isPresented: $showLogin)
+            // 灵动岛/锁屏卡片点开时走 coda-plugins-x://open，直接把正在播放页弹出来。
+            .onOpenURL { url in
+                let scheme = url.scheme?.lowercased() ?? ""
+                if scheme == "coda-plugins-x" || scheme == "coda-plugins" {
+                    player.showNowPlaying = true
+                }
+            }"""
+
 OLD_MINI_PAD = """        .padding(.horizontal, presentation.isInline ? 8 : 12)
         .padding(.vertical, presentation.isInline ? 3 : 6)"""
 
@@ -70,7 +88,8 @@ def main() -> None:
     components = root / "Sources/Coda/DesignSystem/Components.swift"
     player_bar = root / "Sources/Coda/Features/Player/PlayerBar.swift"
     glass_tab = root / "Sources/Coda/Features/GlassTabBar.swift"
-    for path in (components, player_bar, glass_tab):
+    main_window = root / "Sources/Coda/Features/IOSMainWindow.swift"
+    for path in (components, player_bar, glass_tab, main_window):
         if not path.exists():
             raise SystemExit(f"找不到源码文件: {path}")
 
@@ -81,6 +100,9 @@ def main() -> None:
     print("==> iPhone 底栏迷你条")
     patch(glass_tab, OLD_MINI_CLIP, NEW_MINI_CLIP, "封面改正圆（clip + mask 双保险）")
     patch(glass_tab, OLD_MINI_PAD, NEW_MINI_PAD, "左右内边距对齐上下（6/3）")
+
+    print("==> 灵动岛深链")
+    patch(main_window, OLD_OPEN, NEW_OPEN, "打开 coda-plugins-x://open 直接进正在播放页")
     print("完成")
 
 

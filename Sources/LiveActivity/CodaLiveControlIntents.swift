@@ -144,3 +144,16 @@ public struct CodaLiveFavoriteIntent: LiveActivityIntent {
         return .result()
     }
 }
+
+@available(iOS 17.0, *)
+public struct CodaLiveOpenIntent: LiveActivityIntent {
+    public init() {}
+
+    public static let title: LocalizedStringResource = "打开 Coda"
+    public static let description = IntentDescription("打开 Coda 并进入正在播放页。")
+    public static let openAppWhenRun: Bool = true
+
+    public func perform() async throws -> some IntentResult {
+        return .result()
+    }
+}
