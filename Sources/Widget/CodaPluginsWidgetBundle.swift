@@ -64,9 +64,8 @@ struct CodaPluginsLiveActivityWidget: Widget {
                     .padding(.bottom, 2)
                 }
             } compactLeading: {
-                // 灵动岛左侧封面放大到贴近胶囊可用高度，原 27pt 显得偏小。
-                ArtworkBox(base64: context.state.artworkBase64, size: 34, circle: true)
-                    .padding(.leading, 1)
+                // 缩小到系统胶囊安全高度内，避免 34pt 圆形封面上下被灵动岛裁掉。
+                ArtworkBox(base64: context.state.artworkBase64, size: 26, circle: true)
                     .widgetURL(codaOpenURL)
             } compactTrailing: {
                 EqualizerBars(playing: context.state.isPlaying,
@@ -105,8 +104,7 @@ struct CodaOpenLink<Content: View>: View {
     }
 }
 
-/// 卡片本地歌词标题：宿主每次下发一小段歌词时间轴，这里按本地时间切句，
-/// 不用每换一行歌词就调 ActivityKit.update，避免几秒后被系统限流停止更新。
+/// 卡片本地歌词标题：宿主每次下发一小段歌词时间轴，这里按本地时间逐句切换。
 struct LyricTitleText: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
     var font: Font = .headline
@@ -172,38 +170,56 @@ struct ArtworkBox: View {
     }
 }
 
-/// 右侧声纹柱：扩展里用 TimelineView 本地每 0.4 秒轮换一组柱高，不依赖宿主推送；
+/// 右侧声纹柱：用系统时间驱动的 ProgressView 进度换算成正弦柱高，
+/// 锁屏/灵动岛由系统持续刷新，不依赖宿主推送，也不会被后台挂起停住；
 /// 暂停时显示原版同款的一排小圆点。
+struct WaveBarProgressStyle: ProgressViewStyle {
+    let barHeight: CGFloat
+    let index: Int
+    let phase: Int
+
+    func makeBody(configuration: Configuration) -> some View {
+        let fraction = max(0, min(1, configuration.fractionCompleted ?? 0))
+        let cycles = [2100.0, 2800.0, 2400.0, 3200.0, 2600.0][index % 5]
+        let angle = fraction * cycles * 2 * Double.pi
+            + Double(phase % 16) * 0.7 + Double(index) * 1.15
+        let level = 0.22 + 0.78 * (0.5 + 0.5 * sin(angle))
+        return GeometryReader { geo in
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Capsule(style: .continuous)
+                    .fill(Color.primary)
+                    .frame(width: max(2, geo.size.width),
+                           height: max(3, barHeight * CGFloat(level)))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+}
+
 struct EqualizerBars: View {
     let playing: Bool
     let phase: Int
     var height: CGFloat = 20
 
-    // 8 组高低错落的柱高，随本地节拍轮换，看起来像随音乐节奏起伏。
-    private static let patterns: [[CGFloat]] = [
-        [0.35, 0.90, 0.55, 1.00, 0.45],
-        [0.80, 0.45, 0.95, 0.50, 0.70],
-        [0.55, 1.00, 0.40, 0.75, 0.60],
-        [1.00, 0.60, 0.85, 0.35, 0.90],
-        [0.45, 0.70, 1.00, 0.55, 0.40],
-        [0.90, 0.40, 0.65, 0.95, 0.50],
-        [0.60, 0.85, 0.45, 0.70, 1.00],
-        [0.75, 0.50, 1.00, 0.60, 0.35],
-    ]
-
     var body: some View {
         Group {
             if playing {
-                TimelineView(.periodic(from: .now, by: 0.4)) { context in
-                    let tick = Int(context.date.timeIntervalSinceReferenceDate / 0.4)
-                    let ratios = Self.patterns[abs(tick + phase) % Self.patterns.count]
-                    let barWidth = max(2, height * 0.16)
-                    HStack(alignment: .center, spacing: max(1.5, barWidth * 0.85)) {
-                        ForEach(0..<ratios.count, id: \.self) { index in
-                            Capsule(style: .continuous)
-                                .fill(Color.primary)
-                                .frame(width: barWidth, height: max(3, height * ratios[index]))
+                let barWidth = max(2, height * 0.16)
+                let spacing = max(1.5, barWidth * 0.85)
+                let now = Date()
+                let window = now...now.addingTimeInterval(28_800)
+                HStack(alignment: .bottom, spacing: spacing) {
+                    ForEach(0..<5, id: \.self) { index in
+                        ProgressView(timerInterval: window, countsDown: false) {
+                            EmptyView()
+                        } currentValueLabel: {
+                            EmptyView()
                         }
+                        .progressViewStyle(WaveBarProgressStyle(barHeight: height,
+                                                                index: index,
+                                                                phase: phase))
+                        .frame(width: barWidth, height: height)
                     }
                 }
             } else {
@@ -336,9 +352,6 @@ private struct LockScreenCard: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            // 锁屏卡片整体在 ActivityConfiguration 上挂了 widgetURL；歌名/封面/进度
-            // 区域故意不再包 Button(intent:)——按钮会拦截点击，而打开 App 只能靠
-            // widgetURL / Link，否则点歌名只会执行空 Intent、没有任何界面反应。
             HStack(spacing: 12) {
                 ArtworkBox(base64: state.artworkBase64, size: 56)
                 VStack(alignment: .leading, spacing: 3) {

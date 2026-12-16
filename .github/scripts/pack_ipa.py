@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
-"""把插件注入 0.1.7 源码编译出来的 app，打成 ipa。
-
-用法: pack_ipa.py <CodaIOS.app 路径> <插件产物目录> <输出目录>
-"""
 import os, shutil, subprocess, sys, zipfile
 
 APP, PLUGINS, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# 按用户要求不注入：动态封面、自动切歌（CodaAutoNext）、音效增强（CodaAudioFX）。
 LOAD = ["CodaPluginShelf.dylib", "CodaAutoPlay.dylib", "CodaArtRound.dylib", "CodaLiveActivity.dylib", "CodaTweak.dylib"]
-
 
 def run(*args):
     r = subprocess.run(args, capture_output=True, text=True)
@@ -17,13 +11,10 @@ def run(*args):
         raise SystemExit("失败: %s\n%s\n%s" % (args, r.stdout, r.stderr))
     print(r.stdout.strip() or r.stderr.strip())
 
-
 fw = os.path.join(APP, "Frameworks")
 os.makedirs(fw, exist_ok=True)
 
-
 def stamp_version(dylib, token):
-    """上游 dylib 里没写版本号时，往文件尾部补一条 CodaVer|<token>|<版本>。"""
     marker = ("CodaVer|" + token + "|").encode()
     with open(dylib, "rb") as handle:
         if marker in handle.read():
@@ -40,9 +31,8 @@ def stamp_version(dylib, token):
         handle.write(b"\x00" + marker + version.encode("utf-8") + b"\x00")
     print("  写入版本标记: CodaVer|%s|%s" % (token, version))
 
-# 某个插件这次没编出来就别把整包打废：跳过并打日志，余下的照常注入。
 def present(name):
-    if os.path.exists(os.path.join(PLUGINS, name)):
+    if os.path.join(PLUGINS, name) and os.path.exists(os.path.join(PLUGINS, name)):
         return True
     print("跳过缺失的插件:", name)
     return False
@@ -51,7 +41,6 @@ LOAD = [name for name in LOAD if present(name)]
 for name in LOAD:
     shutil.copyfile(os.path.join(PLUGINS, name), os.path.join(fw, name))
 
-# 歌词增强走 App 根目录的老位置（CodaLyrics.dylib），和以前一样。
 lyrics = os.path.join(PLUGINS, "CodaLyricsEnhance.dylib")
 if os.path.exists(lyrics):
     shutil.copyfile(lyrics, os.path.join(APP, "CodaLyrics.dylib"))
@@ -64,8 +53,6 @@ if os.path.isdir(appex_dst):
     shutil.rmtree(appex_dst)
 shutil.copytree(appex_src, appex_dst)
 
-# 扩展的 Bundle ID 必须以宿主 App 的 Bundle ID 为前缀，否则签名后系统可能把
-# 实时活动归到别的副本 / 点击无法回到这份 App。按打包时主 App 的实际 ID 重写。
 try:
     import plistlib
     with open(os.path.join(APP, "Info.plist"), "rb") as fh:
@@ -96,13 +83,6 @@ for dirpath, dirs, files in os.walk(APP):
 
 meta = os.path.join(APP, "Metadata.appintents")
 print("Metadata.appintents 存在:", os.path.isdir(meta))
-if os.path.isdir(meta):
-    data = os.path.join(meta, "extract.actionsdata")
-    if os.path.exists(data):
-        import json
-        m = json.load(open(data))
-        for key, entry in m.get("actions", {}).items():
-            print("  intent", key, "->", entry.get("mangledTypeName"))
 
 os.makedirs(OUT, exist_ok=True)
 stage = os.path.join(OUT, "Payload")
@@ -111,7 +91,7 @@ if os.path.isdir(stage):
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
 
-ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v71.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v72.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(OUT):
         for fn in files:
