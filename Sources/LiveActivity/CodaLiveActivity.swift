@@ -4,7 +4,7 @@ import MediaPlayer
 import UIKit
 
 // 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.9"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.10"
 
 // CodaArtworkCapture.m 里提供的两个函数：直接问 Coda 建好的 MPMediaItemArtwork 要原图。
 @_silgen_name("CodaArtworkCapturedImage")
@@ -42,7 +42,9 @@ final class CodaLiveActivityController {
     private var loved = false
     private var lastPushedLoved: Bool?
     private var pendingState: CodaPluginsActivityAttributesV2.ContentState?
+    private var pendingCritical = false
     private var isUpdating = false
+    private var lastUpdateStart = Date.distantPast
 
     // 封面跟踪：
     // - 歌曲身份用「专辑 + 时长」判断（歌词插件会不停改 title / artist，不能用它们）；
@@ -85,7 +87,7 @@ final class CodaLiveActivityController {
             activity = existing
         }
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
             Task { @MainActor in
                 CodaLiveActivityController.shared.tick()
             }
@@ -124,7 +126,7 @@ final class CodaLiveActivityController {
 
         guard !title.isEmpty else {
             emptyTicks += 1
-            if emptyTicks >= 15 { end() }
+            if emptyTicks >= 30 { end() }
             return
         }
         emptyTicks = 0
@@ -141,7 +143,8 @@ final class CodaLiveActivityController {
 
         // —— 歌曲身份：专辑 + 时长 ——
         let trackKey = "\(album)|\(Int(duration.rounded()))"
-        if trackKey != lastTrackKey {
+        let trackChanged = trackKey != lastTrackKey
+        if trackChanged {
             lastTrackKey = trackKey
             lastArtworkBase64 = nil
             artworkReady = false
@@ -177,10 +180,13 @@ final class CodaLiveActivityController {
             return
         }
 
-        // 只推真正变化的内容（切歌 / 换歌词 / 播放暂停 / 封面 / 收藏 / 拖动进度）。
-        // 以前每秒心跳 + 声纹相位会不停 update，很快把 ActivityKit 更新预算耗尽，
-        // 之后系统就不再收新状态，卡片看起来像“过一会儿暂停更新了”。
-        // 声纹和进度条由扩展里的 TimelineView 本地驱动，不需要宿主每秒重推。
+        // 只推真正变化的内容。刷新策略：
+        // 1) 切歌 / 播放暂停 / 收藏 / 拖动进度 / 封面变化属于关键事件，立即更新；
+        // 2) 歌词逐句换 title 属于普通更新，合并突发变化并限速到最多 0.75 秒一次，
+        //    避免连续几行歌词或封面解码抖动瞬间打满 ActivityKit 更新预算；
+        // 3) 去掉 15 秒定时兜底（进度条和声纹已由卡片本地 TimelineView 驱动），
+        //    否则安静播放时也在白白消耗更新配额。
+        // 轮询间隔改为 0.25 秒，配合关键事件即时推送，降低切歌/暂停的显示延迟。
         let expectedElapsed: Double = {
             guard pushedElapsed > 0 || pushedTimestamp.timeIntervalSince1970 > 0 else { return elapsed }
             let advance = lastPlaying ? Date().timeIntervalSince(pushedTimestamp) : 0
@@ -190,19 +196,15 @@ final class CodaLiveActivityController {
         let artChanged = lastArtworkBase64 != pushedArtworkBase64
         let loveChanged = loved != lastPushedLoved
         let durationChanged = abs(duration - pushedDuration) > 0.5
-        // 15 秒一次的轻量兜底同步，防止偶发一次更新被系统合并后再也不刷新；暂停时不推。
-        let periodicResync = playing && tickCount % 30 == 0 && tickCount != 1
-        let changed = titleChanged
-            || shownSubtitle != lastSubtitle
-            || playing != lastPlaying
-            || artChanged
-            || loveChanged
-            || durationChanged
-            || seeked
-            || periodicResync
+        let subtitleChanged = shownSubtitle != lastSubtitle
+        // 副歌/歌词插件偶尔也会改 artist，副标题变化只作为普通更新，避免绕过限速；
+        // 换歌已经由 trackChanged 覆盖。
+        let critical = trackChanged || playing != lastPlaying
+            || artChanged || loveChanged || durationChanged || seeked
+        let changed = titleChanged || subtitleChanged || critical
         if changed {
             update(title: title, subtitle: shownSubtitle, playing: playing,
-                   duration: duration, elapsed: elapsed)
+                   duration: duration, elapsed: elapsed, critical: critical)
         }
     }
 
@@ -304,9 +306,11 @@ final class CodaLiveActivityController {
         }
     }
 
+    /// 把状态送入发送队列。`critical` 为 true 时立即发（仅与上一次发送保持
+    /// 0.2 秒最小间隔）；普通歌词更新最大 0.75 秒发一次，期间只保留最新状态。
     private func update(title: String, subtitle: String, playing: Bool,
-                        duration: Double, elapsed: Double) {
-        guard let activity else { return }
+                        duration: Double, elapsed: Double, critical: Bool) {
+        guard activity != nil else { return }
         lastTitle = title
         lastSubtitle = subtitle
         lastPlaying = playing
@@ -322,11 +326,23 @@ final class CodaLiveActivityController {
             contentState.artworkBase64 = nil
         }
         pendingState = contentState
+        if critical { pendingCritical = true }
         guard !isUpdating else { return }
         isUpdating = true
         Task { @MainActor in
             while let next = self.pendingState {
+                guard let activity = self.activity else { break }
+                let isCritical = self.pendingCritical
+                let minGap: TimeInterval = isCritical ? 0.2 : 0.75
+                let since = Date().timeIntervalSince(self.lastUpdateStart)
+                if since < minGap {
+                    let nanos = UInt64((minGap - since) * 1_000_000_000)
+                    try? await Task.sleep(nanoseconds: nanos)
+                    continue
+                }
                 self.pendingState = nil
+                self.pendingCritical = false
+                self.lastUpdateStart = Date()
                 await activity.update(ActivityContent(state: next, staleDate: nil))
             }
             self.isUpdating = false
@@ -344,6 +360,8 @@ final class CodaLiveActivityController {
         pushedDuration = -1
         pushedElapsed = 0
         pushedTimestamp = Date()
+        pendingState = nil
+        pendingCritical = false
         artworkReady = false
         if let activity {
             self.activity = nil
