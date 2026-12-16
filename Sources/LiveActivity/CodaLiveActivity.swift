@@ -4,7 +4,7 @@ import MediaPlayer
 import UIKit
 
 // 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.8"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.9"
 
 // CodaArtworkCapture.m 里提供的两个函数：直接问 Coda 建好的 MPMediaItemArtwork 要原图。
 @_silgen_name("CodaArtworkCapturedImage")
@@ -31,7 +31,9 @@ final class CodaLiveActivityController {
     private var lastPlaying = false
     private var lastArtworkBase64: String?
     private var pushedArtworkBase64: String?
-    private var pushedWavePhase = 0
+    private var pushedDuration: Double = -1
+    private var pushedElapsed: Double = 0
+    private var pushedTimestamp = Date()
     private var artworkTick = 0
     private var emptyTicks = 0
     private var started = false
@@ -143,6 +145,7 @@ final class CodaLiveActivityController {
             lastTrackKey = trackKey
             lastArtworkBase64 = nil
             artworkReady = false
+            lastFetchedGen = -1
         }
 
         // —— 封面 ——
@@ -154,7 +157,7 @@ final class CodaLiveActivityController {
         }
 
         artworkTick += 1
-        if artworkReady && (lastArtworkBase64 == nil || gen != lastFetchedGen || artworkTick % 3 == 0) {
+        if artworkReady && (lastArtworkBase64 == nil || gen != lastFetchedGen) {
             if let artwork = Self.artworkBase64(from: info) {
                 lastArtworkBase64 = artwork
                 lastFetchedGen = gen
@@ -174,19 +177,29 @@ final class CodaLiveActivityController {
             return
         }
 
-        // 声纹相位每秒变一次；卡片扩展里也有本地定时动画，不依赖这一拍。
-        if playing && tickCount % 2 == 0 { wavePhase = (wavePhase + 1) % 8 }
-        let phaseChanged = playing && wavePhase != pushedWavePhase
-        // 系统会合并/丢弃过密的更新：每 1 秒兜底重推一次最新状态，歌词换了立刻推，
-        // 并且更新串行排队，前一次还没完成时新状态会顶掉旧待发状态，不并发丢更新。
-        let heartbeat = tickCount % 2 == 0
+        // 只推真正变化的内容（切歌 / 换歌词 / 播放暂停 / 封面 / 收藏 / 拖动进度）。
+        // 以前每秒心跳 + 声纹相位会不停 update，很快把 ActivityKit 更新预算耗尽，
+        // 之后系统就不再收新状态，卡片看起来像“过一会儿暂停更新了”。
+        // 声纹和进度条由扩展里的 TimelineView 本地驱动，不需要宿主每秒重推。
+        let expectedElapsed: Double = {
+            guard pushedElapsed > 0 || pushedTimestamp.timeIntervalSince1970 > 0 else { return elapsed }
+            let advance = lastPlaying ? Date().timeIntervalSince(pushedTimestamp) : 0
+            return pushedElapsed + max(0, advance)
+        }()
+        let seeked = abs(elapsed - expectedElapsed) > 2.5 && duration > 0.5
+        let artChanged = lastArtworkBase64 != pushedArtworkBase64
+        let loveChanged = loved != lastPushedLoved
+        let durationChanged = abs(duration - pushedDuration) > 0.5
+        // 15 秒一次的轻量兜底同步，防止偶发一次更新被系统合并后再也不刷新；暂停时不推。
+        let periodicResync = playing && tickCount % 30 == 0 && tickCount != 1
         let changed = titleChanged
             || shownSubtitle != lastSubtitle
             || playing != lastPlaying
-            || lastArtworkBase64 != pushedArtworkBase64
-            || phaseChanged
-            || loved != lastPushedLoved
-            || heartbeat
+            || artChanged
+            || loveChanged
+            || durationChanged
+            || seeked
+            || periodicResync
         if changed {
             update(title: title, subtitle: shownSubtitle, playing: playing,
                    duration: duration, elapsed: elapsed)
@@ -280,7 +293,9 @@ final class CodaLiveActivityController {
             lastSubtitle = subtitle
             lastPlaying = playing
             pushedArtworkBase64 = lastArtworkBase64
-            pushedWavePhase = wavePhase
+            pushedDuration = duration
+            pushedElapsed = elapsed
+            pushedTimestamp = Date()
             lastPushedLoved = loved
             NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@", title)
         } catch {
@@ -296,7 +311,9 @@ final class CodaLiveActivityController {
         lastSubtitle = subtitle
         lastPlaying = playing
         pushedArtworkBase64 = lastArtworkBase64
-        pushedWavePhase = wavePhase
+        pushedDuration = duration
+        pushedElapsed = elapsed
+        pushedTimestamp = Date()
         lastPushedLoved = loved
         var contentState = state(title: title, subtitle: subtitle, playing: playing,
                                  duration: duration, elapsed: elapsed)
@@ -324,6 +341,9 @@ final class CodaLiveActivityController {
         lastTrackKey = ""
         lastArtworkBase64 = nil
         pushedArtworkBase64 = nil
+        pushedDuration = -1
+        pushedElapsed = 0
+        pushedTimestamp = Date()
         artworkReady = false
         if let activity {
             self.activity = nil

@@ -95,15 +95,74 @@ public struct CodaLiveTogglePlayIntent: LiveActivityIntent {
     }
 }
 
-/// 收藏星标只用插件自己的开关（写 Documents/CodaPlugins.plist 的 LiveActivityLoved），
-/// 宿主控制器下一拍读到后把状态推给卡片，星标变实心；不碰 Coda 的曲库数据。
+/// 隔空播放（AirPlay）：打开宿主并弹出系统播放设备选择面板。
+@available(iOS 17.0, *)
+public struct CodaLiveAirPlayIntent: LiveActivityIntent {
+    public init() {}
+
+    public static let title: LocalizedStringResource = "隔空播放"
+    public static let description = IntentDescription("选择 Coda 的隔空播放输出设备。")
+    public static let openAppWhenRun: Bool = true
+
+    public func perform() async throws -> some IntentResult {
+        CodaLiveBridgeProxy.presentAirPlay()
+        return .result()
+    }
+}
+
+@_silgen_name("CodaHostBridgeLikeState")
+private func codaHostBridgeLikeState(_ known: UnsafeMutablePointer<Bool>?) -> Bool
+
+@_silgen_name("CodaHostBridgeToggleLike")
+private func codaHostBridgeToggleLike() -> Bool
+
+@_silgen_name("CodaHostBridgePresentAirPlay")
+private func codaHostBridgePresentAirPlay() -> Bool
+
+/// 卡片上的收藏按钮：通过宿主里编译的 CodaLiveBridge 真正调用 Coda 的
+/// AccountStore.toggleLike，写进平台「我喜欢的音乐」，不是本地假开关。
+enum CodaLiveBridgeProxy {
+    static func likeState() -> Bool? {
+        var known = false
+        let value = withUnsafeMutablePointer(to: &known) { pointer in
+            codaHostBridgeLikeState(pointer)
+        }
+        return known ? value : nil
+    }
+
+    @discardableResult
+    static func toggleLike() -> Bool {
+        codaHostBridgeToggleLike()
+    }
+
+    @discardableResult
+    static func presentAirPlay() -> Bool {
+        codaHostBridgePresentAirPlay()
+    }
+}
+
 enum CodaLiveFavoriteStore {
+    /// 优先读 Coda 曲库里的真实收藏状态；桥不可用时才退回旧本地开关。
+    static func isLoved() -> Bool {
+        if let state = CodaLiveBridgeProxy.likeState() { return state }
+        return localLoved()
+    }
+
+    @discardableResult
+    static func toggle() -> Bool {
+        if CodaLiveBridgeProxy.toggleLike() {
+            // 乐观返回翻转值，真正状态由宿主下一拍读到后刷新。
+            return !localLoved()
+        }
+        return toggleLocal()
+    }
+
     private static var plistURL: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
             .appendingPathComponent("CodaPlugins.plist")
     }
 
-    static func isLoved() -> Bool {
+    private static func localLoved() -> Bool {
         guard let url = plistURL,
               let data = try? Data(contentsOf: url),
               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
@@ -114,7 +173,7 @@ enum CodaLiveFavoriteStore {
     }
 
     @discardableResult
-    static func toggle() -> Bool {
+    private static func toggleLocal() -> Bool {
         guard let url = plistURL else { return false }
         var dict: [String: Any] = [:]
         if let data = try? Data(contentsOf: url),
@@ -122,7 +181,7 @@ enum CodaLiveFavoriteStore {
            let existing = plist as? [String: Any] {
             dict = existing
         }
-        let next = !isLoved()
+        let next = !localLoved()
         dict["LiveActivityLoved"] = NSNumber(value: next)
         if let data = try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0) {
             try? data.write(to: url, options: .atomic)
