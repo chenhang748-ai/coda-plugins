@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# v81: playback resume after background + island artwork +1pt
 import pathlib
 
 shelf = pathlib.Path("Sources/Shelf/CodaPluginShelf.m")
