@@ -53,10 +53,22 @@ NEW_OPEN = """            .sheet(isPresented: $updater.showSheet) {
                 IOSUpdaterSheet()
             }
             .loginSheet(isPresented: $showLogin)
-            // 灵动岛/锁屏卡片点开时走 coda-plugins-x://open，直接把正在播放页弹出来。
+            // 灵动岛/锁屏卡片点开时走 coda-plugins-x://open，直接把正在播放页弹出来；
+            // coda-plugins-x://airplay 先把 App 拉到前台，再弹出系统隔空播放面板。
             .onOpenURL { url in
                 let scheme = url.scheme?.lowercased() ?? ""
+                let host = url.host?.lowercased() ?? ""
                 if scheme == "coda-plugins-x" || scheme == "coda-plugins" {
+                    if host == "airplay" {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                            _ = CodaLiveBridge.presentAirPlay()
+                        }
+                        return
+                    }
+                    if host == "like" {
+                        _ = CodaLiveBridge.toggleLike()
+                        return
+                    }
                     player.showNowPlaying = true
                 }
             }"""

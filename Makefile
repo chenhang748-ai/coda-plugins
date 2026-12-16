@@ -51,11 +51,16 @@ $(BUILD)/CodaArtworkCapture.o: Sources/LiveActivity/CodaArtworkCapture.m | $(BUI
 $(BUILD)/CodaHostBridge.o: Sources/LiveActivity/CodaHostBridge.m | $(BUILD)
 	clang $(CFLAGS) -c -o $@ $<
 
+# 宿主进程里接收扩展发来的 Darwin 通知（收藏联动）。
+$(BUILD)/CodaLiveHostNotify.o: Sources/LiveActivity/CodaLiveHostNotify.m | $(BUILD)
+	clang $(CFLAGS) -c -o $@ $<
+
 $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
                                  Sources/LiveActivity/CodaLiveActivity.swift \
                                  Sources/LiveActivity/CodaLiveControlIntents.swift \
                                  $(BUILD)/CodaArtworkCapture.o \
                                  $(BUILD)/CodaHostBridge.o \
+                                 $(BUILD)/CodaLiveHostNotify.o \
                                  $(BUILD)/Bootstrap.o | $(BUILD)
 	swiftc $(SWIFTFLAGS) -module-name CodaPluginsLiveActivityV2 -emit-library -o $@ \
 		Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
@@ -63,6 +68,7 @@ $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttribu
 		Sources/LiveActivity/CodaLiveControlIntents.swift \
 		$(BUILD)/CodaArtworkCapture.o \
 		$(BUILD)/CodaHostBridge.o \
+		$(BUILD)/CodaLiveHostNotify.o \
 		$(BUILD)/Bootstrap.o \
 		-framework UIKit -framework MediaPlayer -framework ActivityKit -framework AppIntents \
 		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
