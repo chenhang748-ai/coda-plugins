@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - ".github/RELEASE_TAG"
+      - ".github/RELEASE_NOTES.md"
   workflow_dispatch:
 
 permissions:
@@ -26,12 +27,11 @@ jobs:
           gh release download build-latest --dir dist --clobber
           ls -lh dist
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
-          else
-            gh release create "$TAG" dist/* \
-              --title "Coda 插件合集 $TAG" \
-              --notes-file .github/RELEASE_NOTES.md \
-              --latest
+            gh release delete "$TAG" -y --cleanup-tag
           fi
-          gh release view "$TAG" --json tagName,name,isPrerelease,isLatest,assets \
-            --jq '{tag:.tagName,name:.name,prerelease:.isPrerelease,latest:.isLatest,assets:[.assets[].name]}'
+          gh release create "$TAG" dist/* \
+            --title "Coda 插件合集 $TAG" \
+            --notes-file .github/RELEASE_NOTES.md \
+            --latest
+          gh release view "$TAG" --json tagName,name,isPrerelease,assets \
+            --jq '{tag:.tagName,name:.name,prerelease:.isPrerelease,assets:[.assets[].name]}'
