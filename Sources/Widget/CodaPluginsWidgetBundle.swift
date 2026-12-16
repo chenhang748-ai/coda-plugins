@@ -26,7 +26,7 @@ struct CodaPluginsLiveActivityWidget: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     // 展开态里 .widgetURL 不一定被系统采用（点空白只收起），
-                    // 所以封面和歌曲信息各包一层显式 Link，点它们直接回 Coda。
+                    // 所以封面和歌曲信息各包一层显式按钮，点它们直接打开 Coda。
                     CodaOpenLink(url: codaOpenURL) {
                         ArtworkBox(base64: context.state.artworkBase64, size: 52)
                     }
@@ -82,8 +82,9 @@ struct CodaPluginsLiveActivityWidget: Widget {
     }
 }
 
-/// 灵动岛展开态 / 锁屏卡片里的跳转入口：iOS 17 起实时活动里的 Link 才可点，
-/// 旧系统直接渲染原内容（点击走系统默认行为）。没给 URL 时也只渲染原内容。
+/// 灵动岛展开态 / 锁屏卡片里的打开 Coda 入口。
+/// iOS 17 起用 openAppWhenRun 的 LiveActivityIntent 按钮，系统会直接拉起宿主 App，
+/// 不依赖 URL scheme 是否被系统派发；旧系统只能渲染原内容。
 struct CodaOpenLink<Content: View>: View {
     let url: URL?
     let content: () -> Content
@@ -94,9 +95,11 @@ struct CodaOpenLink<Content: View>: View {
     }
 
     var body: some View {
-        if #available(iOS 17.0, *), let url {
-            Link(destination: url, label: content)
-                .buttonStyle(.plain)
+        if #available(iOS 17.0, *) {
+            Button(intent: CodaLiveOpenIntent()) {
+                content()
+            }
+            .buttonStyle(.plain)
         } else {
             content()
         }
@@ -275,7 +278,7 @@ struct TransportControls: View {
                         .frame(width: 36, height: 32)
                         .contentShape(Rectangle())
                 }
-                Link(destination: codaOpenURL ?? URL(string: "coda-plugins-x://open")!) {
+                Button(intent: CodaLiveOpenIntent()) {
                     Image(systemName: "airplayaudio")
                         .font(.system(size: symbolSize, weight: .medium))
                         .frame(width: 36, height: 32)
@@ -294,7 +297,7 @@ private struct LockScreenCard: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            // 锁屏卡片的 .widgetURL 在真机上没反应，这里把封面、歌名、波形整块包成显式 Link，
+            // 锁屏卡片的 .widgetURL 在真机上没反应，这里把封面、歌名、波形整块包成打开按钮，
             // 点这块区域直接打开 Coda。底部按钮在 Link 外面，照旧走 App Intent。
             CodaOpenLink(url: codaOpenURL) {
                 HStack(spacing: 12) {
