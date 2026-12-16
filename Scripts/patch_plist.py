@@ -2,9 +2,9 @@
 """给 Coda 的 Info.plist 补上实时活动与深链需要的键。
 
 - NSSupportsLiveActivities / NSSupportsLiveActivitiesFrequentUpdates
+- UIBackgroundModes 增加 location（实时活动后台保活）
+- NSLocationWhenInUseUsageDescription
 - CFBundleURLTypes 里追加 coda、coda-plugins 与 coda-plugins-x
-  coda 是为了兼容歌词插件等已有逻辑；coda-plugins 是上一版用的；
-  coda-plugins-x 是本版专用，机器上装着旧版本 Coda 时不会串到旧包。
 """
 
 import plistlib
@@ -19,6 +19,14 @@ def patch(path: str) -> None:
 
     info["NSSupportsLiveActivities"] = True
     info["NSSupportsLiveActivitiesFrequentUpdates"] = True
+    modes = info.get("UIBackgroundModes")
+    if not isinstance(modes, list):
+        modes = []
+    for mode in ("audio", "location"):
+        if mode not in modes:
+            modes.append(mode)
+    info["UIBackgroundModes"] = modes
+    info["NSLocationWhenInUseUsageDescription"] = "用于在锁屏播放时保持实时活动歌词、封面与进度同步，位置信息不会保存或上传。"
 
     types = info.get("CFBundleURLTypes")
     if not isinstance(types, list):

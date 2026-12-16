@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+"""用新插件替换 0.1.8-beta1 基础包里的旧插件，重新打 IPA。
+
+用法: pack_018.py <0.1.8 基础 ipa> <插件 build 目录> <输出目录> <临时目录>
+"""
 import os, plistlib, shutil, sys, zipfile
 
 BASE_IPA, PLUGINS, OUT, WORK = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
@@ -48,6 +52,14 @@ print("0.1.8 扩展 Bundle ID:", ext["CFBundleIdentifier"])
 
 info["NSSupportsLiveActivities"] = True
 info["NSSupportsLiveActivitiesFrequentUpdates"] = True
+modes = info.get("UIBackgroundModes")
+if not isinstance(modes, list):
+    modes = []
+for mode in ("audio", "location"):
+    if mode not in modes:
+        modes.append(mode)
+info["UIBackgroundModes"] = modes
+info["NSLocationWhenInUseUsageDescription"] = "用于在锁屏播放时保持实时活动歌词、封面与进度同步，位置信息不会保存或上传。"
 types = info.get("CFBundleURLTypes")
 if not isinstance(types, list):
     types = []
@@ -69,7 +81,7 @@ for dirpath, dirs, files in os.walk(APP):
             os.chmod(os.path.join(dirpath, fn), 0o755)
 
 os.makedirs(OUT, exist_ok=True)
-out_ipa = os.path.join(OUT, "Coda-0.1.8-beta1-Plugins-v72.ipa")
+out_ipa = os.path.join(OUT, "Coda-0.1.8-beta1-Plugins-v73.ipa")
 if os.path.exists(out_ipa):
     os.remove(out_ipa)
 payload_root = os.path.join(WORK, "Payload")

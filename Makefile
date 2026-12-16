@@ -43,21 +43,19 @@ $(BUILD)/CodaArtRound.dylib: Sources/ArtRound/CodaArtRound.m | $(BUILD)
 $(BUILD)/Bootstrap.o: Sources/LiveActivity/Bootstrap.c | $(BUILD)
 	clang $(CFLAGS) -c -o $@ $<
 
-# 封面捕获：把 Coda 建 MPMediaItemArtwork 时传的 requestHandler 记下来，实时活动直接要原图。
 $(BUILD)/CodaArtworkCapture.o: Sources/LiveActivity/CodaArtworkCapture.m | $(BUILD)
 	clang $(CFLAGS) -c -o $@ $<
 
-# 宿主桥调用：按类名找到主程序里编译的 CodaLiveBridge。
 $(BUILD)/CodaHostBridge.o: Sources/LiveActivity/CodaHostBridge.m | $(BUILD)
 	clang $(CFLAGS) -c -o $@ $<
 
-# 宿主进程里接收扩展发来的 Darwin 通知（收藏联动）。
 $(BUILD)/CodaLiveHostNotify.o: Sources/LiveActivity/CodaLiveHostNotify.m | $(BUILD)
 	clang $(CFLAGS) -c -o $@ $<
 
 $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
                                  Sources/LiveActivity/CodaLiveActivity.swift \
                                  Sources/LiveActivity/CodaLyricBatch.swift \
+                                 Sources/LiveActivity/CodaBackgroundKeeper.swift \
                                  Sources/LiveActivity/CodaLiveControlIntents.swift \
                                  $(BUILD)/CodaArtworkCapture.o \
                                  $(BUILD)/CodaHostBridge.o \
@@ -67,18 +65,17 @@ $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttribu
 		Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
 		Sources/LiveActivity/CodaLiveActivity.swift \
 		Sources/LiveActivity/CodaLyricBatch.swift \
+		Sources/LiveActivity/CodaBackgroundKeeper.swift \
 		Sources/LiveActivity/CodaLiveControlIntents.swift \
 		$(BUILD)/CodaArtworkCapture.o \
 		$(BUILD)/CodaHostBridge.o \
 		$(BUILD)/CodaLiveHostNotify.o \
 		$(BUILD)/Bootstrap.o \
-		-framework UIKit -framework MediaPlayer -framework ActivityKit -framework AppIntents \
+		-framework UIKit -framework MediaPlayer -framework ActivityKit -framework AppIntents -framework CoreLocation \
 		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
 
 intents: $(BUILD)/CodaIntents.dylib
 
-# 先编成 .o 再链接：可重定位文件里保留了私有符号，
-# nm 能读到 Swift 真实的 mangled name（链接后的 dylib 会被 strip 掉）。
 $(BUILD)/CodaIntents.o: Sources/Intents/CodaIntents.swift | $(BUILD)
 	swiftc $(SWIFTFLAGS) -module-name CodaIOS -parse-as-library -c -o $@ \
 		Sources/Intents/CodaIntents.swift \
@@ -89,9 +86,6 @@ $(BUILD)/CodaIntents.dylib: $(BUILD)/CodaIntents.o
 		-framework AppIntents -framework MediaPlayer -framework AVFoundation -framework UIKit \
 		-Xlinker -install_name -Xlinker @rpath/CodaIntents.dylib
 
-# 用 Xcode 的 appintentsmetadataprocessor 生成动作清单：
-# 直接手写 mangled name 不可靠（Swift 的编码随编译上下文变化），
-# 所以让 Xcode 编一个只含同一份源码的壳 App，取它产出的 Metadata.appintents。
 metadata:
 	cd Sources/Intents && xcodegen generate
 	xcodebuild -project Sources/Intents/CodaIntentsStub.xcodeproj \
@@ -118,5 +112,3 @@ widget:
 
 clean:
 	rm -rf $(BUILD) Sources/Widget/CodaPluginsWidget.xcodeproj
-
-# build trigger 3

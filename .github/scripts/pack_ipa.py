@@ -14,32 +14,13 @@ def run(*args):
 fw = os.path.join(APP, "Frameworks")
 os.makedirs(fw, exist_ok=True)
 
-def stamp_version(dylib, token):
-    marker = ("CodaVer|" + token + "|").encode()
-    with open(dylib, "rb") as handle:
-        if marker in handle.read():
-            print("  %s 已自带版本标记，跳过" % token)
-            return
-    verfile = os.path.join(PLUGINS, token + ".version")
-    if not os.path.exists(verfile):
-        print("  %s 没有版本记录，跳过版本标记" % token)
-        return
-    version = open(verfile, encoding="utf-8").read().strip()
-    if not version:
-        return
-    with open(dylib, "ab") as handle:
-        handle.write(b"\x00" + marker + version.encode("utf-8") + b"\x00")
-    print("  写入版本标记: CodaVer|%s|%s" % (token, version))
-
-def present(name):
-    if os.path.join(PLUGINS, name) and os.path.exists(os.path.join(PLUGINS, name)):
-        return True
-    print("跳过缺失的插件:", name)
-    return False
-
-LOAD = [name for name in LOAD if present(name)]
 for name in LOAD:
-    shutil.copyfile(os.path.join(PLUGINS, name), os.path.join(fw, name))
+    src = os.path.join(PLUGINS, name)
+    if os.path.exists(src):
+        shutil.copyfile(src, os.path.join(fw, name))
+    else:
+        print("跳过缺失的插件:", name)
+        LOAD.remove(name)
 
 lyrics = os.path.join(PLUGINS, "CodaLyricsEnhance.dylib")
 if os.path.exists(lyrics):
@@ -91,7 +72,7 @@ if os.path.isdir(stage):
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
 
-ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v72.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v73.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(OUT):
         for fn in files:
