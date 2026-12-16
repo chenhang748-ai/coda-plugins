@@ -8,8 +8,10 @@
 //
 
 extern void CodaLiveActivityBootstrap(void);
+extern void CodaLiveActivityTerminateInstall(void);
 
 __attribute__((constructor))
 static void CodaLiveActivityLoad(void) {
     CodaLiveActivityBootstrap();
+    CodaLiveActivityTerminateInstall();
 }

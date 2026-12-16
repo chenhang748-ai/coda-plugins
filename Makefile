@@ -57,6 +57,7 @@ $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttribu
                                  Sources/LiveActivity/CodaLyricBatch.swift \
                                  Sources/LiveActivity/CodaBackgroundKeeper.swift \
                                  Sources/LiveActivity/CodaLiveControlIntents.swift \
+                                 Sources/LiveActivity/CodaExit.swift \
                                  $(BUILD)/CodaArtworkCapture.o \
                                  $(BUILD)/CodaHostBridge.o \
                                  $(BUILD)/CodaLiveHostNotify.o \
@@ -67,6 +68,7 @@ $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttribu
 		Sources/LiveActivity/CodaLyricBatch.swift \
 		Sources/LiveActivity/CodaBackgroundKeeper.swift \
 		Sources/LiveActivity/CodaLiveControlIntents.swift \
+		Sources/LiveActivity/CodaExit.swift \
 		$(BUILD)/CodaArtworkCapture.o \
 		$(BUILD)/CodaHostBridge.o \
 		$(BUILD)/CodaLiveHostNotify.o \
