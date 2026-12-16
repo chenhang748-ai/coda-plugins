@@ -49,7 +49,7 @@ for dirpath, dirs, files in os.walk(APP):
         if fn.endswith(".dylib") or fn in ("CodaIOS", "CodaPluginsLiveActivity"):
             os.chmod(os.path.join(dirpath, fn), 0o755)
 os.makedirs(OUT, exist_ok=True)
-out_ipa = os.path.join(OUT, "Coda-0.1.8-beta1-Plugins-v77.ipa")
+out_ipa = os.path.join(OUT, "Coda-0.1.8-beta1-Plugins-v78.ipa")
 if os.path.exists(out_ipa): os.remove(out_ipa)
 with zipfile.ZipFile(out_ipa, "w") as z:
     for base, dirs, files in os.walk(os.path.join(WORK, "Payload")):

@@ -131,6 +131,23 @@ struct EqualizerBars: View {
     }
 }
 
+struct CodaBar: View {
+    let frac: Double
+    var body: some View {
+        Canvas { context, size in
+            let r = min(size.height / 2, size.width / 2)
+            let track = Path(roundedRect: CGRect(x: 0, y: 0, width: size.width, height: size.height), cornerRadius: r)
+            context.fill(track, with: .color(Color.primary.opacity(0.28)))
+            let f = min(max(frac, 0), 1)
+            let fillW = min(size.width, max(size.height, size.width * f))
+            let fill = Path(roundedRect: CGRect(x: 0, y: 0, width: fillW, height: size.height), cornerRadius: r)
+            context.fill(fill, with: .color(Color.primary))
+        }
+        .frame(minWidth: 120, maxWidth: .infinity)
+        .frame(height: 4)
+    }
+}
+
 struct ProgressRow: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
     static func format(_ seconds: Double) -> String {
@@ -149,13 +166,7 @@ struct ProgressRow: View {
                     Text(timerInterval: interval, pauseTime: nil, countsDown: false, showsHours: false)
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 32, alignment: .leading)
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule(style: .continuous).fill(Color.primary.opacity(0.28))
-                            Capsule(style: .continuous).fill(Color.primary)
-                                .frame(width: max(0, geo.size.width * min(max(frac, 0), 1)))
-                        }
-                    }.frame(height: 4).frame(maxWidth: .infinity)
+                    CodaBar(frac: frac)
                     HStack(spacing: 0) {
                         Text("-")
                         Text(timerInterval: interval, pauseTime: nil, countsDown: true, showsHours: false)
@@ -170,13 +181,7 @@ struct ProgressRow: View {
                     Text(Self.format(now))
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 32, alignment: .leading)
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule(style: .continuous).fill(Color.primary.opacity(0.28))
-                            Capsule(style: .continuous).fill(Color.primary)
-                                .frame(width: max(0, geo.size.width * min(max(fraction, 0), 1)))
-                        }
-                    }.frame(height: 4).frame(maxWidth: .infinity)
+                    CodaBar(frac: fraction)
                     Text("-" + Self.format(remaining))
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 40, alignment: .trailing)
