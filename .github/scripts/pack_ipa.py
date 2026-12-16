@@ -18,10 +18,7 @@ for name in LOAD:
     if os.path.exists(src):
         shutil.copyfile(src, os.path.join(fw, name))
         kept.append(name)
-    else:
-        print("跳过缺失的插件:", name)
 LOAD = kept
-
 lyrics = os.path.join(PLUGINS, "CodaLyricsEnhance.dylib")
 if os.path.exists(lyrics):
     shutil.copyfile(lyrics, os.path.join(APP, "CodaLyrics.dylib"))
@@ -33,12 +30,10 @@ appex_dst = os.path.join(plug, "CodaPluginsLiveActivity.appex")
 if os.path.isdir(appex_dst):
     shutil.rmtree(appex_dst)
 shutil.copytree(appex_src, appex_dst)
-
 try:
     import plistlib
     with open(os.path.join(APP, "Info.plist"), "rb") as fh:
-        app_info = plistlib.load(fh)
-    app_bundle_id = app_info.get("CFBundleIdentifier", "wow.caicai.coda")
+        app_bundle_id = plistlib.load(fh).get("CFBundleIdentifier", "wow.caicai.coda")
     ext_plist_path = os.path.join(appex_dst, "Info.plist")
     with open(ext_plist_path, "rb") as fh:
         ext_info = plistlib.load(fh)
@@ -56,7 +51,7 @@ run(sys.executable, os.path.join(ROOT, "Scripts", "patch_plist.py"), os.path.joi
 
 for dirpath, dirs, files in os.walk(APP):
     for fn in files:
-        if fn.endswith(".dylib") or fn == "CodaIOS" or fn == "CodaPluginsLiveActivity":
+        if fn.endswith(".dylib") or fn in ("CodaIOS", "CodaPluginsLiveActivity"):
             os.chmod(os.path.join(dirpath, fn), 0o755)
 
 os.makedirs(OUT, exist_ok=True)
@@ -65,13 +60,10 @@ if os.path.isdir(stage):
     shutil.rmtree(stage)
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
-
-ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v74.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v75.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
-    for base, dirs, files in os.walk(OUT):
+    for base, dirs, files in os.walk(stage):
         for fn in files:
-            if not base.startswith(stage):
-                continue
             full = os.path.join(base, fn)
             rel = os.path.relpath(full, OUT).replace(os.sep, "/")
             zi = zipfile.ZipInfo(rel)

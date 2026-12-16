@@ -129,20 +129,6 @@ struct EqualizerBars: View {
     }
 }
 
-struct CodaProgressBarStyle: ProgressViewStyle {
-    var height: CGFloat = 4
-    func makeBody(configuration: Configuration) -> some View {
-        let fraction = min(max(configuration.fractionCompleted ?? 0, 0), 1)
-        return GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule(style: .continuous).fill(Color.primary.opacity(0.28))
-                Capsule(style: .continuous).fill(Color.primary)
-                    .frame(width: max(0, geo.size.width * fraction))
-            }
-        }.frame(height: height)
-    }
-}
-
 struct ProgressRow: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
     static func format(_ seconds: Double) -> String {
@@ -157,17 +143,22 @@ struct ProgressRow: View {
                 let interval = startDate...endDate
                 HStack(spacing: 10) {
                     Text(timerInterval: interval, pauseTime: nil, countsDown: false, showsHours: false)
-                        .font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(.secondary)
-                        .lineLimit(1).frame(minWidth: 32, alignment: .leading)
-                    ProgressView(timerInterval: interval, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                        .progressViewStyle(CodaProgressBarStyle(height: 4))
-                        .frame(maxWidth: .infinity)
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 32, alignment: .leading)
+                    GeometryReader { geo in
+                        let live = min(max(state.elapsed + Date().timeIntervalSince(state.timestamp), 0), state.duration)
+                        let frac = state.duration > 0 ? live / state.duration : 0
+                        ZStack(alignment: .leading) {
+                            Capsule(style: .continuous).fill(Color.primary.opacity(0.28))
+                            Capsule(style: .continuous).fill(Color.primary)
+                                .frame(width: max(0, geo.size.width * min(max(frac, 0), 1)))
+                        }
+                    }.frame(height: 4).frame(maxWidth: .infinity)
                     HStack(spacing: 0) {
                         Text("-")
                         Text(timerInterval: interval, pauseTime: nil, countsDown: true, showsHours: false)
-                    }
-                    .font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(.secondary)
-                    .lineLimit(1).frame(minWidth: 40, alignment: .trailing)
+                    }.font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 40, alignment: .trailing)
                 }.frame(maxWidth: .infinity)
             } else {
                 let now = min(max(state.elapsed, 0), state.duration)
@@ -175,8 +166,8 @@ struct ProgressRow: View {
                 let fraction = state.duration > 0 ? now / state.duration : 0
                 HStack(spacing: 10) {
                     Text(Self.format(now))
-                        .font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(.secondary)
-                        .lineLimit(1).frame(minWidth: 32, alignment: .leading)
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 32, alignment: .leading)
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule(style: .continuous).fill(Color.primary.opacity(0.28))
@@ -185,8 +176,8 @@ struct ProgressRow: View {
                         }
                     }.frame(height: 4).frame(maxWidth: .infinity)
                     Text("-" + Self.format(remaining))
-                        .font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(.secondary)
-                        .lineLimit(1).frame(minWidth: 40, alignment: .trailing)
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 40, alignment: .trailing)
                 }.frame(maxWidth: .infinity)
             }
         }
