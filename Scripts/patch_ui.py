@@ -46,7 +46,7 @@ NEW_OPEN = """            .sheet(isPresented: $updater.showSheet) {
                         _ = CodaLiveBridge.toggleLike()
                         return
                     }
-                    player.showNowPlaying = true
+                    if host == "open" || host.isEmpty { return }
                 }
             }"""
 OLD_MINI_PAD = """        .padding(.horizontal, presentation.isInline ? 8 : 12)
