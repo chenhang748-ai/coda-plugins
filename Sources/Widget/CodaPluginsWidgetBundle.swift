@@ -32,9 +32,8 @@ struct CodaPluginsLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.center) {
                     CodaOpenLink(url: codaOpenURL) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(context.state.title)
-                                .font(.system(size: 17, weight: .semibold))
-                                .lineLimit(1)
+                            LyricTitleText(state: context.state,
+                                           font: .system(size: 17, weight: .semibold))
                             Text(context.state.subtitle)
                                 .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
@@ -103,6 +102,36 @@ struct CodaOpenLink<Content: View>: View {
             content()
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// 卡片本地歌词标题：宿主每次下发一小段歌词时间轴，这里按本地时间切句，
+/// 不用每换一行歌词就调 ActivityKit.update，避免几秒后被系统限流停止更新。
+struct LyricTitleText: View {
+    let state: CodaPluginsActivityAttributesV2.ContentState
+    var font: Font = .headline
+
+    private func displayedTitle(at date: Date) -> String {
+        guard let times = state.lyricTimes, let texts = state.lyricTexts,
+              !times.isEmpty, times.count == texts.count else { return state.title }
+        var elapsed = state.elapsed
+        if state.isPlaying {
+            elapsed += max(0, date.timeIntervalSince(state.timestamp))
+        }
+        guard elapsed + 0.15 >= times[0] else { return state.title }
+        var index = 0
+        for i in 0..<times.count {
+            if times[i] <= elapsed + 0.15 { index = i } else { break }
+        }
+        return texts[index]
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            Text(displayedTitle(at: context.date))
+                .font(font)
+                .lineLimit(1)
+        }
     }
 }
 
@@ -313,9 +342,7 @@ private struct LockScreenCard: View {
             HStack(spacing: 12) {
                 ArtworkBox(base64: state.artworkBase64, size: 56)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(state.title)
-                        .font(.headline)
-                        .lineLimit(1)
+                    LyricTitleText(state: state, font: .headline)
                     Text(state.subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)

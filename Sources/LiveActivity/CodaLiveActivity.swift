@@ -4,7 +4,7 @@ import MediaPlayer
 import UIKit
 
 // 插件自己的版本标识，收纳页按 "CodaVer|LiveActivity|" 前缀从这里读，改了功能才动它。
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.10"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.11"
 
 // CodaArtworkCapture.m 里提供的两个函数：直接问 Coda 建好的 MPMediaItemArtwork 要原图。
 @_silgen_name("CodaArtworkCapturedImage")
@@ -16,7 +16,7 @@ private func codaArtworkCaptureGeneration() -> Int
 /// 宿主进程里的实时活动控制器。
 ///
 /// 不 hook Coda 的 Swift 内部（PlayerService 是纯 Swift 类，没有 ObjC 可见性），
-/// 而是每秒读一次 MPNowPlayingInfoCenter —— Coda 在播放/暂停/切歌时都会更新它。
+/// 而是每 0.25 秒读一次 MPNowPlayingInfoCenter —— Coda 在播放/暂停/切歌时都会更新它。
 /// 封面除了读 nowPlayingInfo，还会用 CodaArtworkCapture 捕到的原图兜底：
 /// 歌词插件每次换句都会重写 nowPlayingInfo，回读里不一定还有能用的封面对象。
 @available(iOS 16.2, *)
@@ -45,6 +45,11 @@ final class CodaLiveActivityController {
     private var pendingCritical = false
     private var isUpdating = false
     private var lastUpdateStart = Date.distantPast
+    private let lyricLoader = CodaLyricBatchLoader()
+    private var currentLyricTimes: [Double]?
+    private var currentLyricTexts: [String]?
+    private var currentLyricKey = ""
+    private var queuedLyricKey = ""
 
     // 封面跟踪：
     // - 歌曲身份用「专辑 + 时长」判断（歌词插件会不停改 title / artist，不能用它们）；
@@ -72,6 +77,14 @@ final class CodaLiveActivityController {
                            object: nil, queue: .main, using: handler)
         center.addObserver(forName: UIApplication.didBecomeActiveNotification,
                            object: nil, queue: .main, using: handler)
+        // 正常退出 App 时收起卡片；被系统/用户上滑强杀时 iOS 不给进程执行机会，
+        // 无法在那一刻主动 end，这是 ActivityKit 的系统限制。
+        center.addObserver(forName: UIApplication.willTerminateNotification,
+                           object: nil, queue: .main) { _ in
+            Task { @MainActor in
+                CodaLiveActivityController.shared.end()
+            }
+        }
     }
 
     func startIfNeeded() {
@@ -149,6 +162,11 @@ final class CodaLiveActivityController {
             lastArtworkBase64 = nil
             artworkReady = false
             lastFetchedGen = -1
+            lyricLoader.reset()
+            currentLyricTimes = nil
+            currentLyricTexts = nil
+            currentLyricKey = ""
+            queuedLyricKey = ""
         }
 
         // —— 封面 ——
@@ -174,19 +192,31 @@ final class CodaLiveActivityController {
                   artworkState, artworkReady ? "是" : "否", gen)
         }
 
+        // 从歌词插件缓存里取一段连续歌词（约 6 句）随状态下发，卡片本地按进度切句。
+        // 这样宿主每 ~15-20 秒才需要更新一次 ActivityKit，不会每句歌词都 update 被系统限流。
+        let batch = lyricLoader.batch(trackKey: trackKey, title: title,
+                                      subtitle: shownSubtitle, elapsed: elapsed)
+        currentLyricTimes = batch?.times
+        currentLyricTexts = batch?.texts
+        currentLyricKey = {
+            guard let batch else { return "" }
+            let times = batch.times.map { String(format: "%.2f", $0) }.joined(separator: ",")
+            return times + "|" + batch.texts.joined(separator: "\u{1F}")
+        }()
+        let hasLyricBatch = currentLyricTexts != nil
+
         if activity == nil {
             request(title: title, subtitle: shownSubtitle, playing: playing,
                     duration: duration, elapsed: elapsed)
+            queuedLyricKey = currentLyricKey
             return
         }
 
         // 只推真正变化的内容。刷新策略：
         // 1) 切歌 / 播放暂停 / 收藏 / 拖动进度 / 封面变化属于关键事件，立即更新；
-        // 2) 歌词逐句换 title 属于普通更新，合并突发变化并限速到最多 0.75 秒一次，
-        //    避免连续几行歌词或封面解码抖动瞬间打满 ActivityKit 更新预算；
-        // 3) 去掉 15 秒定时兜底（进度条和声纹已由卡片本地 TimelineView 驱动），
-        //    否则安静播放时也在白白消耗更新配额。
-        // 轮询间隔改为 0.25 秒，配合关键事件即时推送，降低切歌/暂停的显示延迟。
+        // 2) 有歌词批次时逐句换 title 完全在卡片本地完成；没有批次才退回推 title；
+        // 3) 去掉 15 秒定时兜底（进度条和声纹已由卡片本地 TimelineView 驱动）；
+        // 4) 轮询 0.25 秒，关键事件低延迟，普通更新仍保持 0.75 秒最小间隔。
         let expectedElapsed: Double = {
             guard pushedElapsed > 0 || pushedTimestamp.timeIntervalSince1970 > 0 else { return elapsed }
             let advance = lastPlaying ? Date().timeIntervalSince(pushedTimestamp) : 0
@@ -197,14 +227,16 @@ final class CodaLiveActivityController {
         let loveChanged = loved != lastPushedLoved
         let durationChanged = abs(duration - pushedDuration) > 0.5
         let subtitleChanged = shownSubtitle != lastSubtitle
-        // 副歌/歌词插件偶尔也会改 artist，副标题变化只作为普通更新，避免绕过限速；
-        // 换歌已经由 trackChanged 覆盖。
         let critical = trackChanged || playing != lastPlaying
             || artChanged || loveChanged || durationChanged || seeked
-        let changed = titleChanged || subtitleChanged || critical
+        let lyricBlockChanged = currentLyricKey != queuedLyricKey
+        // 有歌词批次时，逐句换 title 由卡片本地处理，不再触发 ActivityKit 更新；
+        // 没有批次（缓存不可用）才退回用 title 变化推送。
+        let titleNeedsUpdate = !hasLyricBatch && titleChanged
+        let changed = lyricBlockChanged || titleNeedsUpdate || subtitleChanged || critical
         if changed {
             update(title: title, subtitle: shownSubtitle, playing: playing,
-                   duration: duration, elapsed: elapsed, critical: critical)
+                   duration: duration, elapsed: elapsed, critical: critical || lyricBlockChanged)
         }
     }
 
@@ -231,7 +263,8 @@ final class CodaLiveActivityController {
     }
 
     /// 把封面裁成正方形再压成小 JPEG，base64 后传给卡片。
-    /// 卡片状态上限约 4KB：从 128px 起逐档缩图降质，base64 不超过 3300 字符，尽量保住清晰度。
+    /// 卡片状态上限约 4KB：现在还要塞一小批歌词时间轴，封面 base64 限制到 2600 字符，
+    /// 从 128px 起逐档缩图降质，保证整个状态不会被系统判超限丢掉。
     private static func artworkBase64(from info: [String: Any]?) -> String? {
         guard let source = artworkImage(from: info) else { return nil }
         let sides: [CGFloat] = [128, 112, 96, 84, 72, 64, 56, 48]
@@ -241,7 +274,7 @@ final class CodaLiveActivityController {
             for quality in qualities {
                 guard let data = target.jpegData(compressionQuality: quality) else { continue }
                 let encoded = data.base64EncodedString()
-                if encoded.count <= 3_300 { return encoded }
+                if encoded.count <= 2_600 { return encoded }
             }
         }
         return nil
@@ -277,7 +310,9 @@ final class CodaLiveActivityController {
             elapsed: elapsed,
             timestamp: Date(),
             wavePhase: wavePhase,
-            isLoved: loved
+            isLoved: loved,
+            lyricTimes: currentLyricTimes,
+            lyricTexts: currentLyricTexts
         )
     }
 
@@ -299,7 +334,9 @@ final class CodaLiveActivityController {
             pushedElapsed = elapsed
             pushedTimestamp = Date()
             lastPushedLoved = loved
-            NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@", title)
+            queuedLyricKey = currentLyricKey
+            NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@ 歌词批次=%lu句",
+                  title, (unsigned long)(currentLyricTexts?.count ?? 0))
         } catch {
             activity = nil
             NSLog("[CodaPlugins/LiveActivity] 创建失败：%@", error.localizedDescription)
@@ -307,7 +344,7 @@ final class CodaLiveActivityController {
     }
 
     /// 把状态送入发送队列。`critical` 为 true 时立即发（仅与上一次发送保持
-    /// 0.2 秒最小间隔）；普通歌词更新最大 0.75 秒发一次，期间只保留最新状态。
+    /// 0.2 秒最小间隔）；普通更新最大 0.75 秒发一次，期间只保留最新状态。
     private func update(title: String, subtitle: String, playing: Bool,
                         duration: Double, elapsed: Double, critical: Bool) {
         guard activity != nil else { return }
@@ -325,6 +362,7 @@ final class CodaLiveActivityController {
         if let encoded = try? JSONEncoder().encode(contentState), encoded.count > 3_900 {
             contentState.artworkBase64 = nil
         }
+        queuedLyricKey = currentLyricKey
         pendingState = contentState
         if critical { pendingCritical = true }
         guard !isUpdating else { return }
@@ -362,6 +400,11 @@ final class CodaLiveActivityController {
         pushedTimestamp = Date()
         pendingState = nil
         pendingCritical = false
+        lyricLoader.reset()
+        currentLyricTimes = nil
+        currentLyricTexts = nil
+        currentLyricKey = ""
+        queuedLyricKey = ""
         artworkReady = false
         if let activity {
             self.activity = nil
