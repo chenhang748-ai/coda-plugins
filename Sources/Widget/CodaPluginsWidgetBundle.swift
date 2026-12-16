@@ -65,7 +65,9 @@ struct CodaPluginsLiveActivityWidget: Widget {
                     .padding(.bottom, 2)
                 }
             } compactLeading: {
-                ArtworkBox(base64: context.state.artworkBase64, size: 27, circle: true)
+                // 灵动岛左侧封面放大到贴近胶囊可用高度，原 27pt 显得偏小。
+                ArtworkBox(base64: context.state.artworkBase64, size: 34, circle: true)
+                    .padding(.leading, 1)
                     .widgetURL(codaOpenURL)
             } compactTrailing: {
                 EqualizerBars(playing: context.state.isPlaying,
