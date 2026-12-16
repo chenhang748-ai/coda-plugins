@@ -57,6 +57,7 @@ $(BUILD)/CodaLiveHostNotify.o: Sources/LiveActivity/CodaLiveHostNotify.m | $(BUI
 
 $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
                                  Sources/LiveActivity/CodaLiveActivity.swift \
+                                 Sources/LiveActivity/CodaLyricBatch.swift \
                                  Sources/LiveActivity/CodaLiveControlIntents.swift \
                                  $(BUILD)/CodaArtworkCapture.o \
                                  $(BUILD)/CodaHostBridge.o \
@@ -65,6 +66,7 @@ $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttribu
 	swiftc $(SWIFTFLAGS) -module-name CodaPluginsLiveActivityV2 -emit-library -o $@ \
 		Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
 		Sources/LiveActivity/CodaLiveActivity.swift \
+		Sources/LiveActivity/CodaLyricBatch.swift \
 		Sources/LiveActivity/CodaLiveControlIntents.swift \
 		$(BUILD)/CodaArtworkCapture.o \
 		$(BUILD)/CodaHostBridge.o \

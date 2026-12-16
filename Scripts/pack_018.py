@@ -73,7 +73,7 @@ for dirpath, dirs, files in os.walk(APP):
             os.chmod(os.path.join(dirpath, fn), 0o755)
 
 os.makedirs(OUT, exist_ok=True)
-out_ipa = os.path.join(OUT, "Coda-0.1.8-beta1-Plugins-v70.ipa")
+out_ipa = os.path.join(OUT, "Coda-0.1.8-beta1-Plugins-v71.ipa")
 if os.path.exists(out_ipa):
     os.remove(out_ipa)
 payload_root = os.path.join(WORK, "Payload")

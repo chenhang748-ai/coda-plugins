@@ -27,6 +27,9 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
         public var wavePhase: Int
         /// 收藏星标状态（可空以便旧活动状态解码）。
         public var isLoved: Bool?
+        /// 本批歌词各句的起始时间（秒）与文本；卡片本地按进度切句，减少 ActivityKit 更新次数。
+        public var lyricTimes: [Double]?
+        public var lyricTexts: [String]?
 
         public init(title: String,
                     subtitle: String,
@@ -36,7 +39,9 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
                     elapsed: Double = 0,
                     timestamp: Date = Date(),
                     wavePhase: Int = 0,
-                    isLoved: Bool = false) {
+                    isLoved: Bool = false,
+                    lyricTimes: [Double]? = nil,
+                    lyricTexts: [String]? = nil) {
             self.title = title
             self.subtitle = subtitle
             self.isPlaying = isPlaying
@@ -46,6 +51,8 @@ public struct CodaPluginsActivityAttributesV2: ActivityAttributes {
             self.timestamp = timestamp
             self.wavePhase = wavePhase
             self.isLoved = isLoved
+            self.lyricTimes = lyricTimes
+            self.lyricTexts = lyricTexts
         }
     }
 
