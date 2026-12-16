@@ -143,7 +143,7 @@ struct CodaBar: View {
             let fill = Path(roundedRect: CGRect(x: 0, y: 0, width: fillW, height: size.height), cornerRadius: r)
             context.fill(fill, with: .color(Color.primary))
         }
-        .frame(minWidth: 120, maxWidth: .infinity)
+        .frame(maxWidth: .infinity)
         .frame(height: 4)
     }
 }
@@ -162,32 +162,30 @@ struct ProgressRow: View {
                 let interval = startDate...endDate
                 let live = min(max(state.elapsed + Date().timeIntervalSince(state.timestamp), 0), state.duration)
                 let frac = state.duration > 0 ? live / state.duration : 0
-                HStack(spacing: 10) {
-                    Text(timerInterval: interval, pauseTime: nil, countsDown: false, showsHours: false)
-                        .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 32, alignment: .leading)
-                    CodaBar(frac: frac)
-                    HStack(spacing: 0) {
-                        Text("-")
-                        Text(timerInterval: interval, pauseTime: nil, countsDown: true, showsHours: false)
-                    }.font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 40, alignment: .trailing)
-                }.frame(maxWidth: .infinity)
+                row(left: AnyView(Text(timerInterval: interval, pauseTime: nil, countsDown: false, showsHours: false)), right: AnyView(HStack(spacing: 0) {
+                    Text("-")
+                    Text(timerInterval: interval, pauseTime: nil, countsDown: true, showsHours: false)
+                }), frac: frac)
             } else {
                 let now = min(max(state.elapsed, 0), state.duration)
                 let remaining = max(0, state.duration - now)
-                let fraction = state.duration > 0 ? now / state.duration : 0
-                HStack(spacing: 10) {
-                    Text(Self.format(now))
-                        .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 32, alignment: .leading)
-                    CodaBar(frac: fraction)
-                    Text("-" + Self.format(remaining))
-                        .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 40, alignment: .trailing)
-                }.frame(maxWidth: .infinity)
+                row(left: AnyView(Text(Self.format(now))), right: AnyView(Text("-" + Self.format(remaining))), frac: state.duration > 0 ? now / state.duration : 0)
             }
         }
+    }
+    private func row(left: AnyView, right: AnyView, frac: Double) -> some View {
+        ZStack {
+            CodaBar(frac: frac)
+                .padding(.horizontal, 46)
+            HStack {
+                left.font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary).lineLimit(1).frame(width: 36, alignment: .leading)
+                Spacer(minLength: 0)
+                right.font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary).lineLimit(1).frame(width: 40, alignment: .trailing)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 16)
     }
 }
 
