@@ -11,16 +11,11 @@ import UIKit
 @objc(CodaLiveBridge)
 public final class CodaLiveBridge: NSObject {
     /// 当前歌曲是否已收藏（返回 NSNumber，方便跨模块 perform 取值）。
-    @objc public static func likeState() -> NSNumber {
-        if Thread.isMainThread {
-            return NSNumber(value: currentLiked())
-        }
-        var liked = false
-        DispatchQueue.main.sync { liked = currentLiked() }
-        return NSNumber(value: liked)
+    @MainActor @objc public static func likeState() -> NSNumber {
+        return NSNumber(value: currentLiked())
     }
 
-    private static func currentLiked() -> Bool {
+    @MainActor private static func currentLiked() -> Bool {
         guard let track = PlayerService.shared.currentTrack else { return false }
         return AccountStore.shared.isLiked(track.id)
     }
