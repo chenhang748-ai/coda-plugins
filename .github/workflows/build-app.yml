@@ -232,8 +232,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          ASSETS="$RUNNER_TEMP/release-assets"
+          rm -rf "$ASSETS" && mkdir -p "$ASSETS"
+
+          # 各插件 dylib（按功能命名）
+          cp build/CodaPluginShelf.dylib "$ASSETS/CodaPluginShelf.dylib"
+          cp build/CodaAutoPlay.dylib "$ASSETS/CodaAutoPlay.dylib"
+          cp build/CodaArtRound.dylib "$ASSETS/CodaArtRound.dylib"
+          cp build/CodaLiveActivity.dylib "$ASSETS/CodaLiveActivity.dylib"
+          cp build/CodaTweak.dylib "$ASSETS/CodaTweak.dylib"
+          cp build/CodaLyricsEnhance.dylib "$ASSETS/CodaLyrics.dylib"
+          [ -f build/CodaIntents.dylib ] && cp build/CodaIntents.dylib "$ASSETS/CodaIntents.dylib"
+
+          # 实时活动扩展与 6 条动作的 App Intents 元数据
+          (cd build && zip -qr "$ASSETS/CodaPluginsLiveActivity.appex.zip" CodaPluginsLiveActivity.appex)
+          (cd "$APP" && zip -qr "$ASSETS/Metadata.appintents.zip" Metadata.appintents)
+
           gh release delete build-latest -y --cleanup-tag || true
           gh release create build-latest "$RUNNER_TEMP"/out/*.ipa \
             --title "自动预览构建" \
             --notes "commit: $GITHUB_SHA" \
             --prerelease
+          gh release upload build-latest "$ASSETS"/* --clobber
