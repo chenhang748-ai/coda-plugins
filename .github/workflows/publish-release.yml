@@ -1,0 +1,37 @@
+name: publish-release
+
+on:
+  push:
+    paths:
+      - ".github/RELEASE_TAG"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 从 build-latest 取完整资产并创建正式版
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG=$(tr -d ' \r\n' < .github/RELEASE_TAG)
+          [ -n "$TAG" ] || { echo "empty RELEASE_TAG"; exit 1; }
+          rm -rf dist && mkdir -p dist
+          gh release download build-latest --dir dist --clobber
+          ls -lh dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "Coda 插件合集 $TAG" \
+              --notes-file .github/RELEASE_NOTES.md \
+              --latest
+          fi
+          gh release view "$TAG" --json tagName,name,isPrerelease,isLatest,assets \
+            --jq '{tag:.tagName,name:.name,prerelease:.isPrerelease,latest:.isLatest,assets:[.assets[].name]}'
