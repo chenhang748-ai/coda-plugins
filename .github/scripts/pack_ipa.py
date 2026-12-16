@@ -22,7 +22,6 @@ LOAD = kept
 lyrics = os.path.join(PLUGINS, "CodaLyricsEnhance.dylib")
 if os.path.exists(lyrics):
     shutil.copyfile(lyrics, os.path.join(APP, "CodaLyrics.dylib"))
-
 appex_src = os.path.join(PLUGINS, "CodaPluginsLiveActivity.appex")
 plug = os.path.join(APP, "PlugIns")
 os.makedirs(plug, exist_ok=True)
@@ -42,25 +41,22 @@ try:
         plistlib.dump(ext_info, fh, fmt=plistlib.FMT_BINARY)
 except Exception as exc:
     print("改写扩展 Bundle ID 失败:", exc)
-
 exe = os.path.join(APP, "CodaIOS")
 for name in LOAD:
     run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe, "@executable_path/Frameworks/" + name)
 run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe, "@executable_path/CodaLyrics.dylib")
 run(sys.executable, os.path.join(ROOT, "Scripts", "patch_plist.py"), os.path.join(APP, "Info.plist"))
-
 for dirpath, dirs, files in os.walk(APP):
     for fn in files:
         if fn.endswith(".dylib") or fn in ("CodaIOS", "CodaPluginsLiveActivity"):
             os.chmod(os.path.join(dirpath, fn), 0o755)
-
 os.makedirs(OUT, exist_ok=True)
 stage = os.path.join(OUT, "Payload")
 if os.path.isdir(stage):
     shutil.rmtree(stage)
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
-ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v75.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v76.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(stage):
         for fn in files:

@@ -3,7 +3,10 @@ import Foundation
 import MediaPlayer
 import UIKit
 
-let codaLiveVersionMark = "CodaVer|LiveActivity|1.12"
+let codaLiveVersionMark = "CodaVer|LiveActivity|1.13"
+
+@_silgen_name("CodaHostSpectrumLevels")
+private func codaHostSpectrumLevels(_ out: UnsafeMutablePointer<Float>, _ maxCount: Int32) -> Int32
 
 @_silgen_name("CodaArtworkCapturedImage")
 private func codaArtworkCapturedImage(_ side: Double) -> UnsafeMutableRawPointer?
@@ -39,6 +42,7 @@ final class CodaLiveActivityController {
     private let lyricLoader = CodaLyricBatchLoader()
     private let backgroundKeeper = CodaBackgroundKeeper()
     private var lastWavePush = Date.distantPast
+    private var waveLevels: [Double]?
     private var currentLyricTimes: [Double]?
     private var currentLyricTexts: [String]?
     private var currentLyricKey = ""
@@ -47,23 +51,18 @@ final class CodaLiveActivityController {
     private var acceptedArtworkGen = 0
     private var artworkReady = false
     private var lastFetchedGen = -1
-    private var lastLoggedArtworkState = ""
 
     private init() {}
 
     nonisolated static func registerObservers() {
         let center = NotificationCenter.default
         let handler: @Sendable (Notification) -> Void = { _ in
-            Task { @MainActor in
-                CodaLiveActivityController.shared.startIfNeeded()
-            }
+            Task { @MainActor in CodaLiveActivityController.shared.startIfNeeded() }
         }
         center.addObserver(forName: UIApplication.didFinishLaunchingNotification, object: nil, queue: .main, using: handler)
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main, using: handler)
         center.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in
-                CodaLiveActivityController.shared.end()
-            }
+            Task { @MainActor in CodaLiveActivityController.shared.end() }
         }
     }
 
@@ -77,10 +76,8 @@ final class CodaLiveActivityController {
             backgroundKeeper.start()
         }
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
-            Task { @MainActor in
-                CodaLiveActivityController.shared.tick()
-            }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
+            Task { @MainActor in CodaLiveActivityController.shared.tick() }
         }
         if let timer { RunLoop.main.add(timer, forMode: .common) }
         tick()
@@ -163,8 +160,21 @@ final class CodaLiveActivityController {
         let critical = trackChanged || playing != lastPlaying || artChanged || loveChanged || durationChanged || seeked
         let lyricBlockChanged = currentLyricKey != queuedLyricKey
         let titleNeedsUpdate = titleChanged
-        let waveDue = playing && Date().timeIntervalSince(lastWavePush) >= 0.6
+        var spectrum: [Double] = []
+        if playing {
+            var samples = [Float](repeating: 0, count: 5)
+            let count = Int(codaHostSpectrumLevels(&samples, 5))
+            if count > 0 { spectrum = samples.prefix(count).map { Double($0) } }
+        }
+        let waveInterval = Date().timeIntervalSince(lastWavePush)
+        let waveMoved: Bool = {
+            guard spectrum.count == 5, let old = waveLevels, old.count == 5 else { return true }
+            for i in 0..<5 where abs(old[i] - spectrum[i]) > 0.025 { return true }
+            return false
+        }()
+        let waveDue = playing && !spectrum.isEmpty && waveInterval >= 0.3 && (waveMoved || waveInterval >= 0.75)
         if waveDue {
+            waveLevels = spectrum
             wavePhase = (wavePhase + 1) % 64
             lastWavePush = Date()
         }
@@ -213,7 +223,7 @@ final class CodaLiveActivityController {
     }
 
     private func state(title: String, subtitle: String, playing: Bool, duration: Double, elapsed: Double) -> CodaPluginsActivityAttributesV2.ContentState {
-        CodaPluginsActivityAttributesV2.ContentState(title: title, subtitle: subtitle, isPlaying: playing, artworkBase64: lastArtworkBase64, duration: duration, elapsed: elapsed, timestamp: Date(), wavePhase: wavePhase, isLoved: loved, lyricTimes: currentLyricTimes, lyricTexts: currentLyricTexts)
+        CodaPluginsActivityAttributesV2.ContentState(title: title, subtitle: subtitle, isPlaying: playing, artworkBase64: lastArtworkBase64, duration: duration, elapsed: elapsed, timestamp: Date(), wavePhase: wavePhase, isLoved: loved, lyricTimes: currentLyricTimes, lyricTexts: currentLyricTexts, waveLevels: waveLevels)
     }
 
     private func request(title: String, subtitle: String, playing: Bool, duration: Double, elapsed: Double) {
@@ -231,6 +241,7 @@ final class CodaLiveActivityController {
             lastPushedLoved = loved
             queuedLyricKey = currentLyricKey
             lastWavePush = Date()
+            waveLevels = nil
             backgroundKeeper.start()
             NSLog("[CodaPlugins/LiveActivity] 已创建实时活动：%@", title)
         } catch {
@@ -261,7 +272,7 @@ final class CodaLiveActivityController {
         Task { @MainActor in
             while let next = self.pendingState {
                 guard let activity = self.activity else { break }
-                let minGap: TimeInterval = self.pendingCritical ? 0.2 : 0.5
+                let minGap: TimeInterval = self.pendingCritical ? 0.15 : 0.3
                 let since = Date().timeIntervalSince(self.lastUpdateStart)
                 if since < minGap {
                     try? await Task.sleep(nanoseconds: UInt64((minGap - since) * 1_000_000_000))
@@ -296,6 +307,7 @@ final class CodaLiveActivityController {
         currentLyricKey = ""
         queuedLyricKey = ""
         artworkReady = false
+        waveLevels = nil
         if let activity {
             self.activity = nil
             Task { await activity.end(nil, dismissalPolicy: .immediate) }

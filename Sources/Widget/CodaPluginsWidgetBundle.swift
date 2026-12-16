@@ -33,7 +33,7 @@ struct CodaPluginsLiveActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     CodaOpenLink(url: codaOpenURL) {
-                        EqualizerBars(playing: context.state.isPlaying, phase: context.state.wavePhase, height: 20)
+                        EqualizerBars(playing: context.state.isPlaying, phase: context.state.wavePhase, height: 20, levels: context.state.waveLevels)
                             .frame(width: 40, height: 40).contentShape(Rectangle())
                     }
                 }
@@ -48,7 +48,7 @@ struct CodaPluginsLiveActivityWidget: Widget {
             } compactLeading: {
                 ArtworkBox(base64: context.state.artworkBase64, size: 26, circle: true).widgetURL(codaOpenURL)
             } compactTrailing: {
-                EqualizerBars(playing: context.state.isPlaying, phase: context.state.wavePhase, height: 16).widgetURL(codaOpenURL)
+                EqualizerBars(playing: context.state.isPlaying, phase: context.state.wavePhase, height: 16, levels: context.state.waveLevels).widgetURL(codaOpenURL)
             } minimal: {
                 ArtworkBox(base64: context.state.artworkBase64, size: 22, circle: true).widgetURL(codaOpenURL)
             }.widgetURL(codaOpenURL)
@@ -96,20 +96,22 @@ struct EqualizerBars: View {
     let playing: Bool
     let phase: Int
     var height: CGFloat = 20
+    var levels: [Double]? = nil
     private static let patterns: [[CGFloat]] = [
-        [0.35, 0.90, 0.55, 1.00, 0.45],
-        [0.80, 0.45, 0.95, 0.50, 0.70],
-        [0.55, 1.00, 0.40, 0.75, 0.60],
-        [1.00, 0.60, 0.85, 0.35, 0.90],
-        [0.45, 0.70, 1.00, 0.55, 0.40],
-        [0.90, 0.40, 0.65, 0.95, 0.50],
-        [0.60, 0.85, 0.45, 0.70, 1.00],
-        [0.75, 0.50, 1.00, 0.60, 0.35],
+        [0.35, 0.90, 0.55, 1.00, 0.45], [0.80, 0.45, 0.95, 0.50, 0.70],
+        [0.55, 1.00, 0.40, 0.75, 0.60], [1.00, 0.60, 0.85, 0.35, 0.90],
+        [0.45, 0.70, 1.00, 0.55, 0.40], [0.90, 0.40, 0.65, 0.95, 0.50],
+        [0.60, 0.85, 0.45, 0.70, 1.00], [0.75, 0.50, 1.00, 0.60, 0.35],
     ]
     var body: some View {
         Group {
             if playing {
-                let ratios = Self.patterns[abs(phase) % Self.patterns.count]
+                let ratios: [CGFloat] = {
+                    if let levels, levels.count >= 5 {
+                        return levels.prefix(5).map { CGFloat(max(0.12, min(1.0, $0))) }
+                    }
+                    return Self.patterns[abs(phase) % Self.patterns.count]
+                }()
                 let barWidth = max(2, height * 0.16)
                 HStack(alignment: .center, spacing: max(1.5, barWidth * 0.85)) {
                     ForEach(0..<ratios.count, id: \.self) { index in
@@ -141,13 +143,13 @@ struct ProgressRow: View {
         if state.duration > 0.5 {
             if state.isPlaying, endDate > startDate {
                 let interval = startDate...endDate
+                let live = min(max(state.elapsed + Date().timeIntervalSince(state.timestamp), 0), state.duration)
+                let frac = state.duration > 0 ? live / state.duration : 0
                 HStack(spacing: 10) {
                     Text(timerInterval: interval, pauseTime: nil, countsDown: false, showsHours: false)
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 32, alignment: .leading)
                     GeometryReader { geo in
-                        let live = min(max(state.elapsed + Date().timeIntervalSince(state.timestamp), 0), state.duration)
-                        let frac = state.duration > 0 ? live / state.duration : 0
                         ZStack(alignment: .leading) {
                             Capsule(style: .continuous).fill(Color.primary.opacity(0.28))
                             Capsule(style: .continuous).fill(Color.primary)
@@ -223,7 +225,7 @@ private struct LockScreenCard: View {
                     Text(state.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                EqualizerBars(playing: state.isPlaying, phase: state.wavePhase, height: 20)
+                EqualizerBars(playing: state.isPlaying, phase: state.wavePhase, height: 20, levels: state.waveLevels)
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             ProgressRow(state: state).frame(maxWidth: .infinity).contentShape(Rectangle())
             TransportControls(state: state, spacing: 30, symbolSize: 22)
