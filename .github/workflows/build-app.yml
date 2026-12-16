@@ -14,8 +14,6 @@ on:
 permissions:
   contents: write
 
-# 一次只跑一个构建；新推送进来时取消排队中的旧构建，避免一次改多行代码就排一串
-# 过时的构建把新包拖很久。
 concurrency:
   group: build-app
   cancel-in-progress: true
@@ -71,9 +69,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # 这个插件没有源码在仓里，只能拿上游发布出来的 dylib。
-          # 以前把版本号写死在下载地址里，上游发了新版也一直装旧的；
-          # 改成每次构建都问一次 latest，拿到哪个装哪个。
           set -uo pipefail
           mkdir -p build
           : > build/plugin-sources.txt
@@ -102,9 +97,6 @@ jobs:
 
       - name: 自编译 CodaTweak（底栏封面改正圆）
         run: |
-          # 上游发布的是编好的 dylib，方框问题只能改源码再自己编。
-          # 每次构建都问一次上游最新的版本 tag（现在最新就是 v1.33）；
-          # 取不到就退回 v1.33。
           set -uo pipefail
           rm -rf codatweak-src
           TWEAK_TAG=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/meizijiu-18/CodaTweak 'v*' 2>/dev/null \
@@ -197,6 +189,15 @@ jobs:
           python3 .github/scripts/pack_ipa.py "$APP" "$GITHUB_WORKSPACE/build" "$RUNNER_TEMP/out" \
             2>&1 | tee "$RUNNER_TEMP/pack.log"
 
+      - name: 制作 0.1.8-beta1 插件包（二进制替换插件）
+        run: |
+          set -euo pipefail
+          curl -sL --retry 3 -o "$RUNNER_TEMP/018-base.ipa" \
+            "https://github.com/lanrenwanji/coda-plugins/releases/download/v2.49/Coda-0.1.8-beta1-Plugins-v49.ipa"
+          test -s "$RUNNER_TEMP/018-base.ipa"
+          python3 Scripts/pack_018.py "$RUNNER_TEMP/018-base.ipa" "$GITHUB_WORKSPACE/build" \
+            "$RUNNER_TEMP/out" "$RUNNER_TEMP/018-work"
+
       - name: 记录失败日志
         if: failure()
         env:
@@ -238,7 +239,6 @@ jobs:
           ASSETS="$RUNNER_TEMP/release-assets"
           rm -rf "$ASSETS" && mkdir -p "$ASSETS"
 
-          # 各插件 dylib（按功能命名）
           cp build/CodaPluginShelf.dylib "$ASSETS/CodaPluginShelf.dylib"
           cp build/CodaAutoPlay.dylib "$ASSETS/CodaAutoPlay.dylib"
           cp build/CodaArtRound.dylib "$ASSETS/CodaArtRound.dylib"
@@ -247,7 +247,6 @@ jobs:
           cp build/CodaLyricsEnhance.dylib "$ASSETS/CodaLyrics.dylib"
           [ -f build/CodaIntents.dylib ] && cp build/CodaIntents.dylib "$ASSETS/CodaIntents.dylib"
 
-          # 实时活动扩展与 6 条动作的 App Intents 元数据
           (cd build && zip -qr "$ASSETS/CodaPluginsLiveActivity.appex.zip" CodaPluginsLiveActivity.appex)
           (cd "$APP" && zip -qr "$ASSETS/Metadata.appintents.zip" Metadata.appintents)
 
