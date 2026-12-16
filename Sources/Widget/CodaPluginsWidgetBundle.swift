@@ -4,8 +4,6 @@ import UIKit
 import WidgetKit
 
 // 深链用本插件合集专用的 scheme（coda-plugins-x），而不用 coda / coda-plugins。
-// 但不要再拿它当跳转入口：机里可能装着多份不同签名/不同 Bundle ID 的 Coda 副本，
-// URL scheme 会由系统挑其中一个打开，容易跳到别的副本。
 private let codaOpenURL = URL(string: "coda-plugins-x://open")
 
 @main
@@ -19,6 +17,7 @@ struct CodaPluginsLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CodaPluginsActivityAttributesV2.self) { context in
             LockScreenCard(state: context.state)
+                .widgetURL(codaOpenURL)
                 .activityBackgroundTint(Color.white.opacity(0.10))
         } dynamicIsland: { context in
             DynamicIsland {
@@ -74,15 +73,15 @@ struct CodaPluginsLiveActivityWidget: Widget {
             } minimal: {
                 ArtworkBox(base64: context.state.artworkBase64, size: 22, circle: true)
             }
-            // 不设 widgetURL：带 URL 时系统按 scheme 找 App，机里装着多份改过签名的
-            // Coda 时会跳到别的副本；不设时系统默认拉起创建这条实时活动的宿主 App。
+            // 实时活动仍然设置 widgetURL，点空白区域时按 coda-plugins-x://open 打开 Coda；
+            // 按钮则走 openAppWhenRun 的 LiveActivityIntent 直接拉起宿主进程。
+            .widgetURL(codaOpenURL)
         }
     }
 }
 
 /// 灵动岛展开态 / 锁屏卡片里的打开 Coda 入口。
-/// iOS 17 起用 openAppWhenRun 的 LiveActivityIntent 按钮，系统直接拉起宿主 App，
-/// 不走 URL scheme，不会被别的 Coda 副本抢走。
+/// iOS 17 起用 openAppWhenRun 的 LiveActivityIntent 按钮，系统直接拉起宿主 App。
 struct CodaOpenLink<Content: View>: View {
     let url: URL?
     let content: () -> Content
@@ -240,8 +239,9 @@ struct ProgressRow: View {
     }
 }
 
-/// 收藏 / 上一首 / 播放暂停 / 下一首 / 隔空投送，五行按钮和原版卡片一致。
-/// 播放控制走 MediaRemote，收藏写插件自己的开关，隔空投送按钮点开直接回 Coda。
+/// 收藏 / 上一首 / 播放暂停 / 下一首 / 隔空播放，五个按钮和原版卡片一致。
+/// 播放控制走 MediaRemote；收藏调用宿主 AccountStore 写真实曲库；
+/// 隔空播放打开宿主并弹出系统播放设备面板。
 struct TransportControls: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
     var spacing: CGFloat = 26
@@ -276,7 +276,7 @@ struct TransportControls: View {
                         .frame(width: 36, height: 32)
                         .contentShape(Rectangle())
                 }
-                Button(intent: CodaLiveOpenIntent()) {
+                Button(intent: CodaLiveAirPlayIntent()) {
                     Image(systemName: "airplayaudio")
                         .font(.system(size: symbolSize, weight: .medium))
                         .frame(width: 36, height: 32)
@@ -295,7 +295,7 @@ private struct LockScreenCard: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            // 锁屏卡片不设 widgetURL，整块封面/歌名/波形用 openAppWhenRun 按钮打开宿主 Coda。
+            // 锁屏卡片整体带 widgetURL（在 ActivityConfiguration 上），按钮另外走 openAppWhenRun。
             CodaOpenLink(url: codaOpenURL) {
                 HStack(spacing: 12) {
                     ArtworkBox(base64: state.artworkBase64, size: 56)

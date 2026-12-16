@@ -164,8 +164,10 @@ jobs:
           SRC="$RUNNER_TEMP/Coda-0.1.7"
           mkdir -p "$SRC/Sources/Coda/Core/AppIntents"
           cp AppIntents/CodaIntentBridge.swift "$SRC/Sources/Coda/Core/AppIntents/"
+          cp AppIntents/CodaLiveBridge.swift "$SRC/Sources/Coda/Core/AppIntents/"
           cat AppIntents/CodaAppShortcuts.swift >> "$SRC/Sources/iOS&iPadOS/CodaIOSApp.swift"
           grep -c "CodaPlayLikedIntent" "$SRC/Sources/iOS&iPadOS/CodaIOSApp.swift"
+          grep -c "CodaLiveBridge" "$SRC/Sources/Coda/Core/AppIntents/CodaLiveBridge.swift"
 
       - name: 应用界面补丁（底栏圆形封面）
         run: python3 Scripts/patch_ui.py "$RUNNER_TEMP/Coda-0.1.7"
