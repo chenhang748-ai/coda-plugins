@@ -54,6 +54,9 @@ jobs:
       - name: 收纳 2.52：不列未安装插件、圆形封面给开关
         run: python3 Scripts/patch_shelf_extras.py Sources/Shelf/CodaPluginShelf.m
 
+      - name: 修复暂停回前台播放 + 灵动岛封面 +1pt
+        run: python3 Scripts/patch_shelf_playback.py
+
       - name: 编译插件 dylib 与 appex
         run: |
           set -o pipefail
