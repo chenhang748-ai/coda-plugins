@@ -64,6 +64,23 @@ if os.path.isdir(appex_dst):
     shutil.rmtree(appex_dst)
 shutil.copytree(appex_src, appex_dst)
 
+# 扩展的 Bundle ID 必须以宿主 App 的 Bundle ID 为前缀，否则签名后系统可能把
+# 实时活动归到别的副本 / 点击无法回到这份 App。按打包时主 App 的实际 ID 重写。
+try:
+    import plistlib
+    with open(os.path.join(APP, "Info.plist"), "rb") as fh:
+        app_info = plistlib.load(fh)
+    app_bundle_id = app_info.get("CFBundleIdentifier", "wow.caicai.coda")
+    ext_plist_path = os.path.join(appex_dst, "Info.plist")
+    with open(ext_plist_path, "rb") as fh:
+        ext_info = plistlib.load(fh)
+    ext_info["CFBundleIdentifier"] = app_bundle_id + ".CodaPluginsLiveActivity"
+    with open(ext_plist_path, "wb") as fh:
+        plistlib.dump(ext_info, fh, fmt=plistlib.FMT_BINARY)
+    print("扩展 Bundle ID:", ext_info["CFBundleIdentifier"])
+except Exception as exc:
+    print("改写扩展 Bundle ID 失败:", exc)
+
 exe = os.path.join(APP, "CodaIOS")
 for name in LOAD:
     run(sys.executable, os.path.join(ROOT, "Scripts", "add_load_command.py"), exe,
@@ -94,7 +111,7 @@ if os.path.isdir(stage):
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
 
-ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v66.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Shortcuts-v67.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(OUT):
         for fn in files:

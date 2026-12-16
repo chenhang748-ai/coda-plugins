@@ -47,16 +47,22 @@ $(BUILD)/Bootstrap.o: Sources/LiveActivity/Bootstrap.c | $(BUILD)
 $(BUILD)/CodaArtworkCapture.o: Sources/LiveActivity/CodaArtworkCapture.m | $(BUILD)
 	clang $(CFLAGS) -c -o $@ $<
 
+# 宿主桥调用：按类名找到主程序里编译的 CodaLiveBridge。
+$(BUILD)/CodaHostBridge.o: Sources/LiveActivity/CodaHostBridge.m | $(BUILD)
+	clang $(CFLAGS) -c -o $@ $<
+
 $(BUILD)/CodaLiveActivity.dylib: Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
                                  Sources/LiveActivity/CodaLiveActivity.swift \
                                  Sources/LiveActivity/CodaLiveControlIntents.swift \
                                  $(BUILD)/CodaArtworkCapture.o \
+                                 $(BUILD)/CodaHostBridge.o \
                                  $(BUILD)/Bootstrap.o | $(BUILD)
 	swiftc $(SWIFTFLAGS) -module-name CodaPluginsLiveActivityV2 -emit-library -o $@ \
 		Sources/LiveActivity/CodaPluginsActivityAttributes.swift \
 		Sources/LiveActivity/CodaLiveActivity.swift \
 		Sources/LiveActivity/CodaLiveControlIntents.swift \
 		$(BUILD)/CodaArtworkCapture.o \
+		$(BUILD)/CodaHostBridge.o \
 		$(BUILD)/Bootstrap.o \
 		-framework UIKit -framework MediaPlayer -framework ActivityKit -framework AppIntents \
 		-Xlinker -install_name -Xlinker @rpath/CodaLiveActivity.dylib
