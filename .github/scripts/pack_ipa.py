@@ -1,44 +1,35 @@
 #!/usr/bin/env python3
 import os, shutil, subprocess, sys, zipfile
-
 APP, PLUGINS, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LOAD = ["CodaPluginShelf.dylib", "CodaAutoPlay.dylib", "CodaArtRound.dylib", "CodaLiveActivity.dylib", "CodaTweak.dylib"]
-
 def run(*args):
     r = subprocess.run(args, capture_output=True, text=True)
-    if r.returncode != 0:
-        raise SystemExit("失败: %s\n%s\n%s" % (args, r.stdout, r.stderr))
-
+    if r.returncode != 0: raise SystemExit("失败: %s\n%s\n%s" % (args, r.stdout, r.stderr))
 fw = os.path.join(APP, "Frameworks")
 os.makedirs(fw, exist_ok=True)
 kept = []
 for name in LOAD:
     src = os.path.join(PLUGINS, name)
     if os.path.exists(src):
-        shutil.copyfile(src, os.path.join(fw, name))
-        kept.append(name)
+        shutil.copyfile(src, os.path.join(fw, name)); kept.append(name)
 LOAD = kept
 lyrics = os.path.join(PLUGINS, "CodaLyricsEnhance.dylib")
-if os.path.exists(lyrics):
-    shutil.copyfile(lyrics, os.path.join(APP, "CodaLyrics.dylib"))
+if os.path.exists(lyrics): shutil.copyfile(lyrics, os.path.join(APP, "CodaLyrics.dylib"))
 appex_src = os.path.join(PLUGINS, "CodaPluginsLiveActivity.appex")
 plug = os.path.join(APP, "PlugIns")
 os.makedirs(plug, exist_ok=True)
 appex_dst = os.path.join(plug, "CodaPluginsLiveActivity.appex")
-if os.path.isdir(appex_dst):
-    shutil.rmtree(appex_dst)
+if os.path.isdir(appex_dst): shutil.rmtree(appex_dst)
 shutil.copytree(appex_src, appex_dst)
 try:
     import plistlib
     with open(os.path.join(APP, "Info.plist"), "rb") as fh:
         app_bundle_id = plistlib.load(fh).get("CFBundleIdentifier", "wow.caicai.coda")
     ext_plist_path = os.path.join(appex_dst, "Info.plist")
-    with open(ext_plist_path, "rb") as fh:
-        ext_info = plistlib.load(fh)
+    with open(ext_plist_path, "rb") as fh: ext_info = plistlib.load(fh)
     ext_info["CFBundleIdentifier"] = app_bundle_id + ".CodaPluginsLiveActivity"
-    with open(ext_plist_path, "wb") as fh:
-        plistlib.dump(ext_info, fh, fmt=plistlib.FMT_BINARY)
+    with open(ext_plist_path, "wb") as fh: plistlib.dump(ext_info, fh, fmt=plistlib.FMT_BINARY)
 except Exception as exc:
     print("改写扩展 Bundle ID 失败:", exc)
 exe = os.path.join(APP, "CodaIOS")
@@ -52,11 +43,10 @@ for dirpath, dirs, files in os.walk(APP):
             os.chmod(os.path.join(dirpath, fn), 0o755)
 os.makedirs(OUT, exist_ok=True)
 stage = os.path.join(OUT, "Payload")
-if os.path.isdir(stage):
-    shutil.rmtree(stage)
+if os.path.isdir(stage): shutil.rmtree(stage)
 os.makedirs(stage)
 shutil.copytree(APP, os.path.join(stage, "CodaIOS.app"))
-ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v76.ipa")
+ipa = os.path.join(OUT, "Coda-0.1.7-Plugins-v77.ipa")
 with zipfile.ZipFile(ipa, "w") as z:
     for base, dirs, files in os.walk(stage):
         for fn in files:
@@ -65,6 +55,5 @@ with zipfile.ZipFile(ipa, "w") as z:
             zi = zipfile.ZipInfo(rel)
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = (0o755 if os.access(full, os.X_OK) else 0o644) << 16
-            with open(full, "rb") as fh:
-                z.writestr(zi, fh.read(), compresslevel=9)
+            with open(full, "rb") as fh: z.writestr(zi, fh.read(), compresslevel=9)
 print("ipa", ipa, os.path.getsize(ipa))
