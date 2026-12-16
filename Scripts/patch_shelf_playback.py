@@ -167,6 +167,7 @@ print("live activity patched")
 # ===== 4. Widget =====
 widget = pathlib.Path("Sources/Widget/CodaPluginsWidgetBundle.swift")
 w = widget.read_text(encoding="utf-8")
+w = w.replace("let showIsland = context.state.showDynamicIsland ?? true\n            DynamicIsland {", "let showIsland = context.state.showDynamicIsland ?? true\n            return DynamicIsland {")
 w = w.replace("ArtworkBox(base64: context.state.artworkBase64, size: 26, circle: true)", "ArtworkBox(base64: context.state.artworkBase64, size: 27, circle: true)")
 w = w.replace("ArtworkBox(base64: context.state.artworkBase64, size: 22, circle: true)", "ArtworkBox(base64: context.state.artworkBase64, size: 23, circle: true)")
 old_lock = """            if context.state.showLockScreen ?? true {
