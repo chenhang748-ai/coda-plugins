@@ -102,10 +102,9 @@ jobs:
         run: |
           set -uo pipefail
           rm -rf codatweak-src
-          TWEAK_TAG=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/meizijiu-18/CodaTweak 'v*' 2>/dev/null \
-            | head -n 1 | sed 's#.*refs/tags/##')
-          [ -n "$TWEAK_TAG" ] || TWEAK_TAG=v1.33
-          echo "CodaTweak 上游最新版本: $TWEAK_TAG"
+          # v96: 固定 v1.36；上游 v2.0 新增 CWBReloadWidgetTimelines 依赖，单独编译 CodaTweak.m 会链接失败
+          TWEAK_TAG=v1.36
+          echo "CodaTweak 上游版本: $TWEAK_TAG"
           if ! git clone --depth 1 --branch "$TWEAK_TAG" https://github.com/meizijiu-18/CodaTweak codatweak-src; then
             echo "::error::CodaTweak 源码拉不下来（$TWEAK_TAG）"
             exit 1
