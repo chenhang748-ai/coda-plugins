@@ -1,15 +1,8 @@
 #!/usr/bin/env python3
 """给歌词增强（GJY1026/coda-lyrics）打「收纳页开关」补丁，并把版本号同步到上游最新。
 
-插件在 constructor 里装 hook，装了之后收纳页的开关就管不住它了。
-这里在 hook 前面补一个读 Documents/CodaPlugins.plist 的判断：
-LyricsDisabled=YES 就整套不装（退出 App 重开才生效，和 CodaTweak 一致）。
-
-上游发版时忘了改源码里的 kSetVer（v1.92 的源码里还写着 v1.76），
-所以这里顺带问一次上游最新 tag，把 kSetVer 同步成最新版本号。
-
-用法：python3 Scripts/patch_lyrics_toggle.py <歌词源码根目录> [版本号]
-（在 lyrics 仓库根目录执行，里面有 src/thin.m）
+另外修复：歌词增强设置页左侧入口被 SwiftUI 清掉后反复补挂造成的死循环
+（每 0.3s 触发大量 dispatch_after 与导航栏重写，主线程 99%、后台被系统结束）。
 """
 import pathlib
 import re
@@ -41,7 +34,6 @@ __attribute__((constructor)) static void CodaLyricsCtor(void)
 
 
 def latest_upstream_tag() -> str:
-    """问一次上游最新 tag（如 v1.92）；失败返回空串，沿用源码里的 kSetVer。"""
     try:
         out = subprocess.run(
             ["git", "ls-remote", "--tags", "--refs", "--sort=-v:refname",
@@ -53,6 +45,29 @@ def latest_upstream_tag() -> str:
     except Exception as exc:
         print(f"  歌词增强：查上游最新 tag 失败（{exc}），沿用源码里的版本号")
     return ""
+
+
+def patch_entry_churn(text: str) -> str:
+    if "LRC_ENTRY_THROTTLE" in text:
+        return text
+    anchor = "    if (bar) {\n        if (gEntryVC && gEntryVC != vc) { LRCEntryClear(gEntryVC); }"
+    if anchor not in text:
+        print("  歌词增强：找不到导航入口锚点，跳过入口死循环修复")
+        return text
+    repl = ("    if (bar) {\n"
+            "        static CFAbsoluteTime lrcLastEntry = 0; // LRC_ENTRY_THROTTLE\n"
+            "        CFAbsoluteTime lrcNow = CFAbsoluteTimeGetCurrent();\n"
+            "        if (lrcNow - lrcLastEntry < 2.0) return;\n"
+            "        lrcLastEntry = lrcNow;\n"
+            "        if (gEntryVC && gEntryVC != vc) { LRCEntryClear(gEntryVC); }")
+    text = text.replace(anchor, repl, 1)
+    start = text.find("            // SwiftUI 会重写 navigationItem")
+    if start >= 0:
+        end = text.find("            return;", start)
+        if end > start:
+            text = text[:start] + text[end:]
+    print("  歌词增强：已修复导航入口反复补挂死循环")
+    return text
 
 
 def main() -> None:
@@ -74,14 +89,15 @@ def main() -> None:
             print(f"  歌词增强：kSetVer 同步为 {tag}")
         else:
             raise SystemExit(f"找不到 kSetVer 声明: {path}")
-    if "CodaLyricsShelfDisabled" in text:
+    text = patch_entry_churn(text)
+    if "CodaLyricsShelfDisabled" not in text:
+        if OLD not in text:
+            raise SystemExit(f"找不到 CodaLyricsCtor 的锚点，歌词源码结构变了: {path}")
+        text = text.replace(OLD, NEW, 1)
+        print("  歌词增强：已加收纳页开关（LyricsDisabled，重启生效）")
+    else:
         print("  歌词增强已带收纳页开关，跳过")
-        return
-    if OLD not in text:
-        raise SystemExit(f"找不到 CodaLyricsCtor 的锚点，歌词源码结构变了: {path}")
-
-    path.write_text(text.replace(OLD, NEW, 1), encoding="utf-8")
-    print("  歌词增强：已加收纳页开关（LyricsDisabled，重启生效）")
+    path.write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -15,34 +15,30 @@ if idx < 0:
 w = w[:idx]
 card = r'''private struct LockScreenLyricsCard: View {
     let state: CodaPluginsActivityAttributesV2.ContentState
-    @State private var lastCenter: Int = 0
-    @State private var slideDirection: Int = 1
-    private var currentIndex: Int {
-        if let idx = state.lyricIndex { return idx }
-        guard let times = state.lyricTimes, !times.isEmpty else { return 0 }
-        let live = state.elapsed + (state.isPlaying ? max(0, Date().timeIntervalSince(state.timestamp)) : 0)
+    private var texts: [String] { state.lyricTexts ?? [] }
+    private var times: [Double] { state.lyricTimes ?? [] }
+    private func liveIndex(_ live: Double) -> Int {
+        guard !texts.isEmpty else { return 0 }
         var idx = 0
-        for (i, time) in times.enumerated() { if time <= live + 0.05 { idx = i } else { break } }
-        return idx
+        for (i, t) in times.enumerated() { if t <= live + 0.05 { idx = i } else { break } }
+        return max(0, min(idx, texts.count - 1))
     }
-    private var centerIndex: Int {
-        guard let texts = state.lyricTexts, !texts.isEmpty else { return 0 }
-        return max(0, min(currentIndex, texts.count - 1))
+    private func progress(_ live: Double, _ cur: Int) -> Double {
+        guard cur + 1 < times.count, cur + 1 < texts.count else { return 0 }
+        let a = times[cur], b = times[cur + 1]
+        guard b > a + 0.05 else { return 0 }
+        return max(0, min(1, (live - a) / (b - a)))
     }
-    private var rows: [LyricRow] {
-        guard let texts = state.lyricTexts, !texts.isEmpty else { return [] }
-        let center = centerIndex
-        return (-1...1).compactMap { offset in
-            let i = center + offset
-            guard texts.indices.contains(i) else { return nil }
-            return LyricRow(index: (state.lyricBase ?? 0) + i, text: texts[i], isCurrent: offset == 0)
+    private func column(bright: Bool) -> some View {
+        VStack(spacing: 6) {
+            ForEach(Array(texts.enumerated()), id: \.offset) { item in
+                Text(item.element)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(bright ? Color.primary : Color.primary.opacity(0.32))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity).frame(height: 22)
+            }
         }
-    }
-    private var slideTransition: AnyTransition {
-        if slideDirection > 0 {
-            return .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity))
-        }
-        return .asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .move(edge: .bottom).combined(with: .opacity))
     }
     var body: some View {
         VStack(spacing: 6) {
@@ -55,26 +51,24 @@ card = r'''private struct LockScreenLyricsCard: View {
                 Spacer(minLength: 4)
                 EqualizerBars(playing: state.isPlaying, phase: state.wavePhase, height: 14, levels: state.waveLevels)
             }
-            if rows.isEmpty {
+            if texts.isEmpty {
                 Text("暂无歌词").font(.system(size: 16, weight: .medium)).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 78)
             } else {
-                VStack(spacing: 6) {
-                    ForEach(rows) { row in
-                        Text(row.text)
-                            .font(.system(size: 17, weight: row.isCurrent ? .semibold : .regular))
-                            .foregroundStyle(row.isCurrent ? Color.primary : Color.primary.opacity(0.4))
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity).frame(height: 22)
-                            .transition(slideTransition)
+                TimelineView(.periodic(from: Date(), by: 0.05)) { timeline in
+                    let live = state.elapsed + (state.isPlaying ? max(0, timeline.date.timeIntervalSince(state.timestamp)) : 0)
+                    let cur = liveIndex(live)
+                    let p = progress(live, cur)
+                    let offset = 28.0 - (CGFloat(cur) + CGFloat(p)) * 28.0
+                    ZStack(alignment: .top) {
+                        column(bright: false)
+                        column(bright: true).mask(alignment: .top) {
+                            Rectangle().frame(height: 22).offset(y: 28)
+                        }
                     }
+                    .offset(y: offset)
                 }
-                .frame(height: 78, alignment: .center).clipped()
-                .animation(state.isPlaying ? .easeInOut(duration: 0.4) : nil, value: centerIndex)
-                .onChange(of: centerIndex) { newValue in
-                    slideDirection = newValue >= lastCenter ? 1 : -1
-                    lastCenter = newValue
-                }
-                .onAppear { lastCenter = centerIndex }
+                .frame(height: 78, alignment: .top)
+                .clipped()
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -90,7 +84,7 @@ private struct LyricRow: Identifiable {
 '''
 p.write_text(w.rstrip() + "\n" + card, encoding="utf-8")
 
-# v86: 传整首歌歌词，不再切片3行
+# v86/v88: 只传当前句前后共 5 行，随歌曲滚动
 p = pathlib.Path("Sources/LiveActivity/CodaLyricBatch.swift")
 s = p.read_text(encoding="utf-8")
 old = """        let start = active >= 0 ? max(0, active - 1) : 0
@@ -98,10 +92,23 @@ old = """        let start = active >= 0 ? max(0, active - 1) : 0
         guard start < end else { return nil }
         let slice = Array(entries[start..<end])
         return (slice.map { $0.time }, slice.map { $0.text }, start)"""
-new = """        return (entries.map { $0.time }, entries.map { $0.text }, 0)"""
+new = """        let maxStart = max(0, entries.count - 5)
+        let start = active >= 0 ? max(0, min(active - 2, maxStart)) : 0
+        let end = min(entries.count, start + 5)
+        guard start < end else { return nil }
+        let slice = Array(entries[start..<end])
+        return (slice.map { $0.time }, slice.map { $0.text }, start)"""
 if old in s:
     s = s.replace(old, new, 1)
-elif "entries.map { $0.text }, 0" not in s:
-    raise SystemExit("锚点缺失: lyric full batch")
+elif "let maxStart = max(0, entries.count - 5)" not in s:
+    raise SystemExit("锚点缺失: lyric 5-line batch")
 p.write_text(s, encoding="utf-8")
-print("lyrics v85+v86 patched")
+
+# v88: 实时活动刷新降频，避免后台高 CPU 被系统结束
+p = pathlib.Path("Sources/LiveActivity/CodaLiveActivity.swift")
+la = p.read_text(encoding="utf-8")
+la = la.replace("withTimeInterval: 0.1", "withTimeInterval: 0.3")
+la = la.replace("waveInterval >= 0.1 && (waveMoved || waveInterval >= 0.3)", "waveInterval >= 0.3 && (waveMoved || waveInterval >= 0.75)")
+la = la.replace("let minGap: TimeInterval = 0.1", "let minGap: TimeInterval = self.pendingCritical ? 0.2 : 0.4")
+p.write_text(la, encoding="utf-8")
+print("lyrics v85+v86+v88 patched")
