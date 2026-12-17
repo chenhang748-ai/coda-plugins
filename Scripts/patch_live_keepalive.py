@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # v96: 锁屏/息屏后实时活动后台保活：申请 Always 定位权限，确保锁屏时仍能更新歌词与进度
+# 说明：位置信息仅用于保持后台执行权限，不保存不上传。
 import pathlib
 
 p = pathlib.Path("Sources/LiveActivity/CodaBackgroundKeeper.swift")
