@@ -5,9 +5,6 @@ struct CodaLyricEntry {
     let text: String
 }
 
-/// 从歌词插件写出的 LRC 缓存里取当前歌曲的歌词时间轴，
-/// 每次把连续一小段（约 6 句）随 Live Activity 状态一起发给卡片，
-/// 卡片本地按时间换算当前句，避免每换一句就调一次 ActivityKit.update 被系统限流。
 final class CodaLyricBatchLoader {
     private var cachedTrackKey = ""
     private var cachedPath: String?
@@ -21,13 +18,12 @@ final class CodaLyricBatchLoader {
         cachedEntries = []
     }
 
-    /// 返回当前歌曲的一段歌词（时间 + 文本）。找不到可信缓存时返回 nil。
     func batch(trackKey: String, title: String, subtitle: String, elapsed: Double) -> (times: [Double], texts: [String])? {
         if trackKey != cachedTrackKey {
             reset()
             cachedTrackKey = trackKey
         }
-        let entries = currentEntries(title: title, elapsed: elapsed)
+        let entries = currentEntries(title: title, artist: subtitle, elapsed: elapsed)
         guard entries.count >= 2 else { return nil }
 
         var active = -1
@@ -41,14 +37,19 @@ final class CodaLyricBatchLoader {
         return (slice.map { $0.time }, slice.map { $0.text })
     }
 
-    // MARK: - 找缓存文件
-
-    private func currentEntries(title: String, elapsed: Double) -> [CodaLyricEntry] {
+    private func currentEntries(title: String, artist: String, elapsed: Double) -> [CodaLyricEntry] {
         if let path = cachedPath, !cachedEntries.isEmpty, FileManager.default.fileExists(atPath: path) {
             return cachedEntries
         }
         cachedPath = nil
         cachedEntries = []
+        if let exact = exactCacheEntries(title: title, artist: artist) {
+            cachedPath = exact.path
+            cachedEntries = exact.entries
+            NSLog("[CodaPlugins/LiveActivity] 歌词缓存精确命中 file=%@ lines=%lu",
+                  (exact.path as NSString).lastPathComponent, exact.entries.count)
+            return exact.entries
+        }
         let candidates = candidateFiles()
         guard !candidates.isEmpty else { return [] }
         let titleKey = Self.normalize(title)
@@ -78,7 +79,6 @@ final class CodaLyricBatchLoader {
                     }
                 }
             }
-            // 前奏期：歌词还没开始滚，标题还是真歌名；只有最近几秒刚写入的缓存才认。
             let age = Date().timeIntervalSince(item.modified)
             if score == 0, age < 12, elapsed <= max(entries.first?.time ?? 0, 10) + 3 {
                 score = 1
@@ -95,6 +95,50 @@ final class CodaLyricBatchLoader {
             return best.entries
         }
         return []
+    }
+
+    private static func seedHash(_ s: String) -> UInt64 {
+        var h: UInt64 = 1469598103934665603
+        for b in s.utf8 {
+            h ^= UInt64(b)
+            h = h &* 1099511628211
+        }
+        return h == 0 ? 1 : h
+    }
+
+    private func exactCacheEntries(title: String, artist: String) -> (path: String, entries: [CodaLyricEntry])? {
+        var dirs: [String] = []
+        if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            dirs.append(docs.appendingPathComponent("lyrics_cache/plugin").path)
+        }
+        dirs.append("/var/mobile/Library/CodaLockLyrics/lyrics/plugin")
+        let fm = FileManager.default
+        var titles = [title]
+        if let cut = title.range(of: " (") ?? title.range(of: "（") {
+            titles.append(String(title[..<cut.lowerBound]))
+        }
+        var artists = [artist]
+        for sep in ["、", "/", ",", "&", " feat", " / "] {
+            if let r = artist.range(of: sep) {
+                let first = String(artist[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
+                if !first.isEmpty { artists.append(first) }
+            }
+        }
+        var seen = Set<String>()
+        for t in titles {
+            for a in artists {
+                let name = String(format: "%016llx.lrc", Self.seedHash("\(t)|\(a)"))
+                guard seen.insert(name).inserted else { continue }
+                for dir in dirs {
+                    let path = (dir as NSString).appendingPathComponent(name)
+                    guard fm.fileExists(atPath: path) else { continue }
+                    if let entries = Self.loadEntries(path: path), entries.count >= 2 {
+                        return (path, entries)
+                    }
+                }
+            }
+        }
+        return nil
     }
 
     private func candidateFiles() -> [(path: String, modified: Date)] {
@@ -121,8 +165,6 @@ final class CodaLyricBatchLoader {
         }
         return result.sorted { $0.modified > $1.modified }
     }
-
-    // MARK: - 解析 LRC
 
     private static let timeRegex = try! NSRegularExpression(
         pattern: "\\[(\\d{1,3}):(\\d{1,2})(?:[\\.:](\\d{1,3}))?\\]", options: [])
