@@ -4,6 +4,10 @@ import pathlib
 
 p = pathlib.Path("Sources/Widget/CodaPluginsWidgetBundle.swift")
 w = p.read_text(encoding="utf-8")
+if "} dynamicIsland: { context in\n            DynamicIsland {" in w:
+    w = w.replace("} dynamicIsland: { context in\n            DynamicIsland {", "} dynamicIsland: { context in\n            let showIsland = context.state.showDynamicIsland ?? true\n            return DynamicIsland {")
+if "let showIsland = context.state.showDynamicIsland ?? true\n            DynamicIsland {" in w:
+    w = w.replace("let showIsland = context.state.showDynamicIsland ?? true\n            DynamicIsland {", "let showIsland = context.state.showDynamicIsland ?? true\n            return DynamicIsland {")
 marker = "private struct LockScreenLyricsCard"
 idx = w.find(marker)
 if idx < 0:
