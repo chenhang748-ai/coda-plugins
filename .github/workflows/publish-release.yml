@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/RELEASE_TAG"
       - ".github/RELEASE_NOTES.md"
+      - ".github/RELEASE_VERSION"
   workflow_dispatch:
 
 permissions:
@@ -25,6 +26,16 @@ jobs:
           [ -n "$TAG" ] || { echo "empty RELEASE_TAG"; exit 1; }
           rm -rf dist && mkdir -p dist
           gh release download build-latest --dir dist --clobber
+          if [ -f .github/RELEASE_VERSION ]; then
+            VER=$(tr -d ' \r\n' < .github/RELEASE_VERSION)
+            if [ -n "$VER" ]; then
+              for f in dist/Coda-*-Plugins-v*.ipa; do
+                [ -e "$f" ] || continue
+                base="${f%-v*.ipa}"
+                mv "$f" "${base}-${VER}.ipa"
+              done
+            fi
+          fi
           ls -lh dist
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release delete "$TAG" -y --cleanup-tag
