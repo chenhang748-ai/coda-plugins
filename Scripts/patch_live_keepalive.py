@@ -72,3 +72,8 @@ for name in ("Scripts/patch_plist.py", "Scripts/pack_018.py"):
             t = t.replace(anchor, add, 1)
         f.write_text(t)
 print("v96 always-location plist scripts patched")
+
+# v97: 同一入口顺带打 CarPlay small 活动族卡片补丁
+widget_patch = pathlib.Path("Scripts/patch_widget_carplay.py")
+if widget_patch.exists():
+    exec(compile(widget_patch.read_text(encoding="utf-8"), str(widget_patch), "exec"), {"__name__": "__main__"})
