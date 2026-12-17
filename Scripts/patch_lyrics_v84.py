@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+# v84: 歌词匹配更稳（兼容歌手含专辑/空格/多歌手；精确未命中回退最近写入的歌词缓存）
+import pathlib
+
+def rep(text, old, new, label):
+    if old not in text:
+        raise SystemExit("锚点缺失: " + label)
+    return text.replace(old, new, 1)
+
+p = pathlib.Path("Sources/LiveActivity/CodaLyricBatch.swift")
+s = p.read_text(encoding="utf-8")
+
+if "recentCacheEntries" not in s:
+    s = rep(s, "        let candidates = candidateFiles()\n", "        if let recent = recentCacheEntries() {\n            cachedPath = recent.path; cachedEntries = recent.entries\n            NSLog(\"[CodaPlugins/LiveActivity] 歌词缓存最近写入命中 file=%@ lines=%lu\", (recent.path as NSString).lastPathComponent, recent.entries.count)\n            return recent.entries\n        }\n        let candidates = candidateFiles()\n", "recent fallback")
+    old_var = '''        var titles = [title]
+        if let cut = title.range(of: " (") ?? title.range(of: "（") { titles.append(String(title[..<cut.lowerBound])) }
+        var artists = [artist]
+        for sep in ["、", "/", ",", "&", " feat", " / "] { if let r = artist.range(of: sep) { let first = String(artist[..<r.lowerBound]).trimmingCharacters(in: .whitespaces); if !first.isEmpty { artists.append(first) } } }'''
+    new_var = '''        var titles = [title]
+        if let cut = title.range(of: " (") ?? title.range(of: "（") { titles.append(String(title[..<cut.lowerBound])) }
+        titles.append(title.components(separatedBy: .whitespaces).joined())
+        var artists = [artist]
+        for sep in [" · ", "·", " - ", "－", "、", "/", ",", "&", " feat", " / "] {
+            for part in artist.components(separatedBy: sep) {
+                let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { artists.append(trimmed) }
+            }
+        }
+        artists.append(artist.components(separatedBy: .whitespaces).joined())
+        artists.append(artist.replacingOccurrences(of: "·", with: " "))
+        artists = Array(Set(artists))'''
+    s = rep(s, old_var, new_var, "artist variants")
+    helper = '''    private func recentCacheEntries() -> (path: String, entries: [CodaLyricEntry])? {
+        let now = Date()
+        for item in candidateFiles() {
+            guard now.timeIntervalSince(item.modified) < 600 else { break }
+            if let entries = Self.loadEntries(path: item.path), entries.count >= 2 { return (item.path, entries) }
+        }
+        return nil
+    }
+    private func candidateFiles() -> [(path: String, modified: Date)] {'''
+    s = rep(s, "    private func candidateFiles() -> [(path: String, modified: Date)] {", helper, "recent helper")
+p.write_text(s, encoding="utf-8")
+print("lyrics v84 patched")

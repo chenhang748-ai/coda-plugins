@@ -12,6 +12,7 @@ all: prepare dylibs widget intents metadata
 
 prepare:
 	python3 Scripts/patch_lyrics_v83.py
+	python3 Scripts/patch_lyrics_v84.py
 
 $(BUILD):
 	mkdir -p $(BUILD)
