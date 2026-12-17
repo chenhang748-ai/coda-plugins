@@ -118,6 +118,81 @@ public final class CodaSpectrumBridge: NSObject {
         print("  CodaIOSApp: 已追加 CodaSpectrumBridge")
 
 
+def patch_v96_app(root: pathlib.Path) -> None:
+    """v96: 宿主原生歌词导出 + 后台恢复失败自动重建当前歌曲引擎"""
+    svc = root / "Sources/Coda/Core/Player/PlayerService.swift"
+    s = svc.read_text(encoding="utf-8")
+    old_did = """    @Published private(set) var lyrics: ParsedLyrics? {
+        didSet {
+            lyricsRevision &+= 1"""
+    new_did = """    @Published private(set) var lyrics: ParsedLyrics? {
+        didSet {
+            #if os(iOS)
+            CodaNativeLyricsExport.write(track: currentTrack, lyrics: lyrics)
+            #endif
+            lyricsRevision &+= 1"""
+    if "CodaNativeLyricsExport.write" not in s:
+        if old_did not in s: raise SystemExit("找不到 lyrics didSet 锚点")
+        s = s.replace(old_did, new_did, 1)
+    old_toggle = """        } else {
+            engine.play()
+            zzTrace("toggle engine.play state=\\(engine.state) t=\\(String(describing: engine.currentPlaybackTime)) progress=\\(progress)")
+            isPlaying = engine.state == .playing || engine.state == .loading
+            if isPlaying { scrobbleStartIfNeeded() }
+        }
+        NowPlayingManager.shared.updateElapsed(progress, rate: isPlaying ? 1 : 0)"""
+    new_toggle = """        } else {
+            engine.play()
+            zzTrace("toggle engine.play state=\\(engine.state) t=\\(String(describing: engine.currentPlaybackTime)) progress=\\(progress)")
+            isPlaying = engine.state == .playing || engine.state == .loading
+            if isPlaying { scrobbleStartIfNeeded() }
+            if !isPlaying && engine.state == .paused {
+                // v96: 后台/打断回来旧引擎 resume 失败，重建当前歌曲的播放引擎并接着当前进度播，
+                // 效果等同用户手动切一下歌，不用重启 App。
+                zzTrace("toggle resume failed, rebuild current track at=\\(progress)")
+                startPlaying(track, resumeAt: progress)
+                return
+            }
+        }
+        NowPlayingManager.shared.updateElapsed(progress, rate: isPlaying ? 1 : 0)"""
+    if "toggle resume failed, rebuild current track" not in s:
+        if old_toggle not in s: raise SystemExit("找不到 togglePlayPause 锚点")
+        s = s.replace(old_toggle, new_toggle, 1)
+    if "// v96 CodaNativeLyricsExport" not in s:
+        s += """
+
+#if os(iOS)
+// v96 CodaNativeLyricsExport
+// 把 Coda 当前歌曲原生歌词完整时间轴写到 App 沙盒 Documents/lyrics_cache/coda_native.json。
+// CodaLiveActivity.dylib 与 Coda 同进程，可直接读取，不再依赖歌词增强插件的缓存。
+enum CodaNativeLyricsExport {
+    static func write(track: Track?, lyrics: ParsedLyrics?) {
+        guard let track else { return }
+        let fm = FileManager.default
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let dir = docs.appendingPathComponent("lyrics_cache", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let lines: [[String: Any]] = (lyrics?.synchronizedLines ?? []).compactMap { line in
+            let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, line.time.isFinite else { return nil }
+            return ["t": line.time, "x": text]
+        }
+        let payload: [String: Any] = [
+            "title": track.name,
+            "artist": track.artistNames,
+            "updated": Date().timeIntervalSince1970,
+            "lines": lines,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []) else { return }
+        try? data.write(to: dir.appendingPathComponent("coda_native.json"), options: .atomic)
+    }
+}
+#endif
+"""
+    svc.write_text(s, encoding="utf-8")
+    print("  v96: 原生歌词导出 + 恢复播放兜底已应用")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -135,6 +210,7 @@ def main() -> None:
     patch(glass_tab, OLD_MINI_PAD, NEW_MINI_PAD, "迷你条内边距")
     patch(main_window, OLD_OPEN, NEW_OPEN, "深链打开正在播放/隔空播放")
     patch_audio_bridge(root)
+    patch_v96_app(root)
     print("完成")
 
 

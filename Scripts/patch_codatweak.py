@@ -68,6 +68,38 @@ def main():
     if STATE_NEW not in t:
         if STATE_OLD not in t: raise SystemExit("找不到播放键状态图标锚点")
         t = t.replace(STATE_OLD, STATE_NEW, 1)
+    # v96: 播放/暂停优先直接调用 PlayerService；回前台后缓存的原生按钮可能失效，
+    # 之前 accessibility 路由返回成功但没真正切歌，表现为点播放只转圈、日志也没有点击记录。
+    OLD_ROUTE = """    BOOL done = [self activateAccessoryButtonForAction:action];
+    NSString *route = nil;
+    if (done) {
+        route = @"acc";
+    } else if (CodaResolvePlayerAddresses()) {
+        id svc = CodaPlayerServiceInstance();"""
+    NEW_ROUTE = """    BOOL done = NO;
+    NSString *route = nil;
+    if (CodaResolvePlayerAddresses()) {
+        id svc = CodaPlayerServiceInstance();"""
+    if "v96 direct-first" not in t:
+        if OLD_ROUTE not in t: raise SystemExit("找不到播放动作路由锚点")
+        t = t.replace(OLD_ROUTE, NEW_ROUTE, 1)
+        OLD_END = """            done = YES;
+            route = @"direct";
+        }
+    }
+    // v1.27: log which route ran"""
+        NEW_END = """            done = YES;
+            route = @"direct";
+        }
+    }
+    if (!done) {
+        done = [self activateAccessoryButtonForAction:action];
+        if (done) route = @"acc";
+    }
+    // v96 direct-first
+    // v1.27: log which route ran"""
+        if OLD_END not in t: raise SystemExit("找不到播放动作路由结束锚点")
+        t = t.replace(OLD_END, NEW_END, 1)
     p.write_text(t)
     print("  CodaTweak 补丁完成")
 if __name__ == "__main__":

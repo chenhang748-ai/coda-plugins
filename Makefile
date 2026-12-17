@@ -19,6 +19,7 @@ prepare:
 	python3 Scripts/patch_lyrics_v93.py
 	python3 Scripts/patch_lyrics_v94.py
 	python3 Scripts/patch_shelf_interrupt.py
+	python3 Scripts/patch_lyrics_v96.py
 
 $(BUILD):
 	mkdir -p $(BUILD)
