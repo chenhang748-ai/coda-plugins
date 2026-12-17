@@ -214,7 +214,7 @@ def main() -> None:
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        "patch_b", pathlib.Path(__file__).with_name("patch_b_liquid_glass.py"))
+        "patch_b", pathlib.Path(__file__).with_name("patch_skins.py"))
     mod = importlib.util.module_from_spec(spec)
     import sys as _s; _s.argv = [_s.argv[0], str(root)]
     spec.loader.exec_module(mod)
