@@ -164,9 +164,13 @@ for _rel in [
     if not _p.exists():
         print("WARN missing", _rel); continue
     _t = _p.read_text()
-    _t2 = _t.replace(".primary.opacity(0.06)", "SkinStore.shared.current.accent.opacity(0.18)")
-    _t2 = _t2.replace("Color.primary.opacity(0.06)", "SkinStore.shared.current.accent.opacity(0.18)")
-    _t2 = _t2.replace(".primary.opacity(0.08)", "SkinStore.shared.current.accent.opacity(0.35)")
+    # 注意顺序：必须先处理 Color.primary，否则先替换 .primary 会生成 ColorSkinStore
+    _t2 = _t.replace("Color.primary.opacity(0.06)", "SkinStore.shared.current.accent.opacity(0.18)")
+    _t2 = _t2.replace("Color.primary.opacity(0.08)", "SkinStore.shared.current.accent.opacity(0.35)")
+    _t2 = _re.sub(r"(?<![\w.])\.primary\.opacity\(0\.06\)",
+                  "SkinStore.shared.current.accent.opacity(0.18)", _t2)
+    _t2 = _re.sub(r"(?<![\w.])\.primary\.opacity\(0\.08\)",
+                  "SkinStore.shared.current.accent.opacity(0.35)", _t2)
     if _t2 != _t:
         _p.write_text(_t2); print("skin-tinted surfaces", _rel)
 # 7g. 设置表单透出皮肤背景
