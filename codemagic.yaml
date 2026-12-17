@@ -1,0 +1,136 @@
+# Codemagic 编译（等价于 .github/workflows/build-app.yml，GitHub Actions 排队时用）
+# 产物：未签名 IPA（皮肤版），在 Codemagic 构建页 Artifacts 下载
+workflows:
+  build-app:
+    name: Coda 皮肤版未签名 IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      vars:
+        CODA_TAG: v0.1.7
+        CODA_VERSION: "0.1.7"
+        CODA_BUILD: "110"
+    scripts:
+      - name: 环境准备
+        script: |
+          set -e
+          mkdir -p /tmp/cm-work/out
+          xcodebuild -version
+          swift --version
+          brew install xcodegen ldid jq || true
+      - name: 收纳页补丁
+        script: |
+          set -e
+          python3 Scripts/strip_shelf_dynamic_cover.py Sources/Shelf/CodaPluginShelf.m
+          python3 Scripts/patch_shelf_update.py Sources/Shelf/CodaPluginShelf.m
+          python3 Scripts/patch_shelf_dylib_lookup.py Sources/Shelf/CodaPluginShelf.m
+          python3 Scripts/patch_shelf_extras.py Sources/Shelf/CodaPluginShelf.m
+          python3 Scripts/patch_shelf_playback.py
+      - name: 编译插件 dylib 与 appex
+        script: |
+          set -o pipefail
+          if ! make all > plugin-build.log 2>&1; then
+            tail -n 150 plugin-build.log
+            exit 1
+          fi
+          tail -n 20 plugin-build.log
+          ls -l build/*.dylib
+      - name: 取第三方插件最新发布版
+        script: |
+          set -uo pipefail
+          mkdir -p build
+          json=$(curl -s "https://api.github.com/repos/meizijiu-18/CodaTweak/releases/latest")
+          url=$(printf '%s' "${json:-}" | jq -r '[.assets[] | select(.name | endswith(".dylib"))][0].browser_download_url // empty' 2>/dev/null)
+          if [ -n "${url:-}" ] && curl -fL --retry 3 --retry-delay 2 --max-time 180 -o build/CodaTweak.dylib "$url"; then
+            echo "✔ CodaTweak $(wc -c < build/CodaTweak.dylib) B"
+          else
+            echo "取不到 CodaTweak 发布版，稍后自编译覆盖"
+            rm -f build/CodaTweak.dylib
+          fi
+          ls -l build/*.dylib || true
+      - name: 自编译 CodaTweak
+        script: |
+          set -uo pipefail
+          export RUNNER_TEMP=/tmp/cm-work
+          rm -rf codatweak-src
+          TWEAK_TAG=v1.36
+          git clone --depth 1 --branch "$TWEAK_TAG" https://github.com/meizijiu-18/CodaTweak codatweak-src
+          python3 Scripts/patch_codatweak.py codatweak-src
+          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -dynamiclib \
+              -install_name @executable_path/Frameworks/CodaTweak.dylib \
+              -fobjc-arc -O2 -o "$RUNNER_TEMP/CodaTweak.dylib" codatweak-src/src/CodaTweak.m \
+              -framework UIKit -framework Foundation -framework CoreGraphics \
+              -framework QuartzCore -framework MediaPlayer -framework AVFoundation
+          mv -f "$RUNNER_TEMP/CodaTweak.dylib" build/CodaTweak.dylib
+          echo "✔ CodaTweak 自编译完成：$(wc -c < build/CodaTweak.dylib) B"
+      - name: 编译歌词增强
+        script: |
+          set -o pipefail
+          ok=0
+          for i in 1 2 3; do
+            rm -rf lyrics-src
+            if git clone --depth 1 https://github.com/GJY1026/coda-lyrics lyrics-src; then ok=1; break; fi
+            sleep 5
+          done
+          if [ "$ok" != "1" ]; then
+            echo "歌词仓库拉不下来，本次跳过歌词增强"
+            exit 0
+          fi
+          cd lyrics-src
+          python3 "$CM_BUILD_DIR/Scripts/patch_lyrics_toggle.py" .
+          chmod +x build.sh
+          ./build.sh dev
+          cp build/dev/CodaLyrics.dylib ../build/CodaLyricsEnhance.dylib
+      - name: 取 0.1.7 源码并追加快捷指令
+        script: |
+          set -euo pipefail
+          export RUNNER_TEMP=/tmp/cm-work
+          curl -sL --retry 3 -o "$RUNNER_TEMP/src.zip" "https://github.com/Wow-CaiCai/Coda/archive/refs/tags/${CODA_TAG}.zip"
+          unzip -q "$RUNNER_TEMP/src.zip" -d "$RUNNER_TEMP"
+          SRC="$RUNNER_TEMP/Coda-0.1.7"
+          mkdir -p "$SRC/Sources/Coda/Core/AppIntents"
+          cp AppIntents/CodaIntentBridge.swift "$SRC/Sources/Coda/Core/AppIntents/"
+          cp AppIntents/CodaLiveBridge.swift "$SRC/Sources/Coda/Core/AppIntents/"
+          cat AppIntents/CodaAppShortcuts.swift >> "$SRC/Sources/iOS&iPadOS/CodaIOSApp.swift"
+          grep -c "CodaPlayLikedIntent" "$SRC/Sources/iOS&iPadOS/CodaIOSApp.swift"
+      - name: 应用界面补丁（含皮肤系统）
+        script: |
+          python3 Scripts/patch_ui.py "/tmp/cm-work/Coda-0.1.7"
+      - name: 编译未签名 iOS App
+        script: |
+          set -euo pipefail
+          export RUNNER_TEMP=/tmp/cm-work
+          SRC="$RUNNER_TEMP/Coda-0.1.7"
+          cd "$SRC"
+          if ! xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
+              -configuration Release -destination 'generic/platform=iOS' \
+              -derivedDataPath "$RUNNER_TEMP/ios-dd" \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+              MARKETING_VERSION="$CODA_VERSION" CURRENT_PROJECT_VERSION="$CODA_BUILD" \
+              build > "$RUNNER_TEMP/app.log" 2>&1; then
+            grep -E "error:|BUILD FAILED|The following build commands failed" -A 3 "$RUNNER_TEMP/app.log" | head -n 120
+            tail -n 40 "$RUNNER_TEMP/app.log"
+            exit 1
+          fi
+          tail -n 15 "$RUNNER_TEMP/app.log"
+      - name: 注入插件并打包 IPA
+        script: |
+          set -o pipefail
+          export RUNNER_TEMP=/tmp/cm-work
+          APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          python3 .github/scripts/pack_ipa.py "$APP" "$CM_BUILD_DIR/build" "$RUNNER_TEMP/out"
+          ls -lh "$RUNNER_TEMP/out/"
+      - name: 制作 0.1.8-beta1 插件包
+        script: |
+          set -euo pipefail
+          export RUNNER_TEMP=/tmp/cm-work
+          curl -sL --retry 3 -o "$RUNNER_TEMP/018-base.ipa" \
+            "https://github.com/lanrenwanji/coda-plugins/releases/download/v2.49/Coda-0.1.8-beta1-Plugins-v49.ipa"
+          test -s "$RUNNER_TEMP/018-base.ipa"
+          python3 Scripts/pack_018.py "$RUNNER_TEMP/018-base.ipa" "$CM_BUILD_DIR/build" \
+            "$RUNNER_TEMP/out" "$RUNNER_TEMP/018-work"
+          ls -lh "$RUNNER_TEMP/out/"
+    artifacts:
+      - /tmp/cm-work/out/*.ipa
+      - plugin-build.log
