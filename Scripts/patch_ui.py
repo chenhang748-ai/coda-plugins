@@ -244,6 +244,164 @@ def patch_foreground_resume(root: pathlib.Path) -> None:
     print("  回前台无声兜底已应用")
 
 
+def patch_one_tap_repair(root: pathlib.Path) -> None:
+    """一键修复（自愈）：运行日志页加醒目按钮，点击执行一串自愈动作并显示结果清单。
+    现实边界：App 内改不了代码，代码 bug 需更新版本；能修的是运行时状态——
+    音频会话、当前歌曲音源重解析、网络/图片/歌词缓存、皮肤设置异常、临时文件。"""
+    # 1) PlayerService: 公开的播放修复入口（重激活音频会话 + 重解析当前歌曲音源接着播）
+    svc = root / "Sources/Coda/Core/Player/PlayerService.swift"
+    s = svc.read_text(encoding="utf-8")
+    anchor = "    func refreshPlaybackPresentation() {"
+    method = """    /// 一键修复：重新激活音频会话，并重新解析当前歌曲音源接着当前进度播放。
+    /// 返回给用户看的一行结果。
+    func oneTapRepairPlayback() -> String {
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+        guard let track = currentTrack else {
+            return "音频会话已重新激活（当前没有正在播放的歌曲）"
+        }
+        let at = progress
+        PlaybackDiagnostics.note("one-tap repair rebuild at=\\(Int(at)) state=\\(engine.state)")
+        startPlaying(track, resumeAt: at)
+        return "已重新解析「\\(track.name)」音源并接着当前进度播放"
+    }
+
+"""
+    if "oneTapRepairPlayback" not in s:
+        if anchor not in s: raise SystemExit("找不到 refreshPlaybackPresentation 锚点（一键修复）")
+        s = s.replace(anchor, method + anchor, 1)
+        svc.write_text(s, encoding="utf-8")
+
+    # 2) RunLogView: 顶部一键修复按钮 + 结果清单
+    view = root / "Sources/Coda/Features/Pages/RunLogView.swift"
+    v = view.read_text(encoding="utf-8")
+    if "一键修复" in v:
+        print("  一键修复: 已存在，跳过")
+        return
+    # 状态变量
+    old_state = "    @State private var confirmsClear = false"
+    new_state = """    @State private var confirmsClear = false
+    @State private var repairing = false
+    @State private var repairResults: [String] = []"""
+    if old_state not in v: raise SystemExit("找不到 RunLogView 状态锚点（一键修复）")
+    v = v.replace(old_state, new_state, 1)
+    # 顶部 Section（插在第一个 Section 之前）
+    old_section = """        Form {
+            Group {
+                Section {"""
+    new_section = """        Form {
+            Group {
+                Section {
+                    Button {
+                        Task { await oneTapRepair() }
+                    } label: {
+                        HStack(spacing: 10) {
+                            if repairing {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "wrench.and.screwdriver.fill")
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(repairing ? "正在修复…" : "一键修复")
+                                    .font(.headline)
+                                Text("没声音、卡住、封面歌词不对劲，点这里自愈")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .disabled(repairing)
+                    ForEach(repairResults, id: \\.self) { line in
+                        Label(line, systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .font(.callout)
+                    }
+                } footer: {
+                    Text("一键修复会：重新激活音频、重新解析当前歌曲音源、清网络/封面/歌词缓存、校验皮肤设置、清临时文件。不会删歌单、账号和下载。它修的是运行时状态；如果是代码本身的 bug，需要等新版本修复。")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section {"""
+    if old_section not in v: raise SystemExit("找不到 RunLogView Form 锚点（一键修复）")
+    v = v.replace(old_section, new_section, 1)
+    # 修复逻辑（追加在 copy() 之前）
+    old_copy = "    private func copy() async {"
+    repair_func = '''    /// 一键自愈：逐项执行并收集结果清单，全部在本机完成。
+    @MainActor
+    private func oneTapRepair() async {
+        repairing = true
+        repairResults = []
+        defer { repairing = false }
+        var results: [String] = []
+
+        // 1) 播放：音频会话 + 当前歌曲音源重解析（治没声音/进度走无声）
+        results.append(PlayerService.shared.oneTapRepairPlayback())
+
+        // 2) 网络缓存（治音源/接口拿到失效响应）
+        URLCache.shared.removeAllCachedResponses()
+        results.append("网络缓存已清")
+
+        // 3) 封面图片缓存（治封面错乱/不刷新）
+        do {
+            try await ImageCache.shared.clear()
+            results.append("封面缓存已清")
+        } catch {
+            results.append("封面缓存清理失败：\\(error.localizedDescription)")
+        }
+
+        // 4) 歌词缓存（治歌词不对/不滚动）
+        let fm = FileManager.default
+        if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
+            let dir = docs.appendingPathComponent("lyrics_cache", isDirectory: true)
+            if fm.fileExists(atPath: dir.path) {
+                try? fm.removeItem(at: dir)
+                results.append("歌词缓存已清")
+            } else {
+                results.append("歌词缓存无残留")
+            }
+        }
+
+        // 5) 皮肤设置校验（治皮肤异常/颜色不对）
+        let validIDs = Set(CodaSkins.all.map(\\.id))
+        let d = UserDefaults.standard
+        var skinFixed = false
+        for key in ["coda.skin.all"] + SkinSection.allCases.map({ "coda.skin.\\($0.rawValue)" }) {
+            if let id = d.string(forKey: key), !validIDs.contains(id) {
+                d.removeObject(forKey: key)
+                skinFixed = true
+            }
+        }
+        SkinStore.shared.version += 1
+        results.append(skinFixed ? "皮肤设置异常已重置" : "皮肤设置正常，已刷新")
+
+        // 6) 临时文件（治临时文件堆积导致的怪问题）
+        var removed = 0
+        if let items = try? fm.contentsOfDirectory(at: fm.temporaryDirectory,
+                                                    includingPropertiesForKeys: nil) {
+            for item in items where (try? fm.removeItem(at: item)) != nil {
+                removed += 1
+            }
+        }
+        results.append("临时文件已清（\\(removed) 项）")
+
+        repairResults = results
+        RunLog.info(.app, "一键修复完成：\\(results.joined(separator: "；"))")
+        ToastCenter.shared.show(String(localized: "一键修复完成"))
+        await model.reload()
+    }
+
+'''
+    if old_copy not in v: raise SystemExit("找不到 RunLogView copy 锚点（一键修复）")
+    v = v.replace(old_copy, repair_func + old_copy, 1)
+    view.write_text(v, encoding="utf-8")
+    print("  一键修复已应用")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -263,6 +421,7 @@ def main() -> None:
     patch_audio_bridge(root)
     patch_v96_app(root)
     patch_foreground_resume(root)
+    patch_one_tap_repair(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(
