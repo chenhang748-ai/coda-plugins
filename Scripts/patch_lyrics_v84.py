@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# v84: 歌词匹配更稳 + 修复实时活动设置页开关点击无响应
+# v84: 歌词匹配更稳 + 设置页开关修复 + 默认歌词
 import pathlib
 
 def rep(text, old, new, label):
@@ -58,6 +58,11 @@ new_sw = """            [toggle addTarget:self action:@selector(toggleChanged:) 
         cell.detailTextLabel.text = @"锁屏与灵动岛可分别开关"""
 if old_sw in sh:
     sh = sh.replace(old_sw, new_sw, 1)
-    print("builtin switches wrapped")
+sh = sh.replace('seg.selectedSegmentIndex = CodaShelfBool(@"LiveActivityLockScreenLyrics", NO) ? 1 : 0;', 'seg.selectedSegmentIndex = CodaShelfBool(@"LiveActivityLockScreenLyrics", YES) ? 1 : 0;')
 p.write_text(sh, encoding="utf-8")
+
+p = pathlib.Path("Sources/LiveActivity/CodaLiveActivity.swift")
+la = p.read_text(encoding="utf-8")
+la = la.replace('return boolValue("LiveActivityLockScreenLyrics") ?? false', 'return boolValue("LiveActivityLockScreenLyrics") ?? true')
+p.write_text(la, encoding="utf-8")
 print("lyrics v84 patched")
