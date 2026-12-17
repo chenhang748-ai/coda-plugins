@@ -63,3 +63,126 @@ patch("Sources/Coda/Features/IOSMainWindow.swift", [
      "        presentationRoot.id(skins.version)\n"),
 ])
 print("skins patch done")
+
+# 7. 皮肤完整生效：背景/卡片/底栏/玻璃/播放页（修复只有字体色变）
+# 7a. LikedMusic 页面色全部改为皮肤混色（首页/详情/表单/列表共用）
+patch("Sources/Coda/DesignSystem/Theme.swift", [
+    ("""        static func background(_ scheme: ColorScheme) -> Color {
+            #if os(iOS)
+            return Color(uiColor: .systemBackground)
+            #else
+            return groupedBackground(scheme)
+            #endif
+        }""",
+     """        static func background(_ scheme: ColorScheme) -> Color {
+            SkinStore.shared.current.pageColor(dark: scheme == .dark)
+        }"""),
+    ("""        static func groupedBackground(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color(white: 0.063) : Color(red: 0.95, green: 0.95, blue: 0.965)
+        }""",
+     """        static func groupedBackground(_ scheme: ColorScheme) -> Color {
+            SkinStore.shared.current.groupedColor(dark: scheme == .dark)
+        }"""),
+    ("""        static func surface(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color(red: 0.106, green: 0.106, blue: 0.118) : .white
+        }""",
+     """        static func surface(_ scheme: ColorScheme) -> Color {
+            SkinStore.shared.current.surfaceColor(dark: scheme == .dark)
+        }"""),
+    ("""        static func selection(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color(red: 0.18, green: 0.12, blue: 0.12) : Color(red: 0.99, green: 0.94, blue: 0.94)
+        }""",
+     """        static func selection(_ scheme: ColorScheme) -> Color {
+            SkinStore.shared.current.selectionColor(dark: scheme == .dark)
+        }"""),
+    ("""        static func accent(_ scheme: ColorScheme) -> Color {
+            scheme == .dark ? Color(red: 1, green: 0.43, blue: 0.38) : Color(red: 0.81, green: 0.19, blue: 0.16)
+        }""",
+     """        static func accent(_ scheme: ColorScheme) -> Color {
+            SkinStore.shared.current.accent
+        }"""),
+    # 原生液态玻璃带皮肤 tint（iOS 26+ 底栏/悬浮按钮/卡片玻璃）
+    ("content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)",
+     "content.glassEffect((interactive ? Glass.regular.interactive() : Glass.regular).tint(SkinStore.shared.current.accent.opacity(0.38)), in: shape)"),
+])
+# 7b. 首页背景换皮肤渐变
+patch("Sources/Coda/Features/Home/AggregateHomeView.swift", [
+    (".background(Theme.LikedMusic.background(colorScheme))",
+     ".background(SkinBackdrop())"),
+])
+# 7c. 根视图 + 每个 tab 根页面铺皮肤背景；原生底栏带皮肤色
+patch("Sources/Coda/Features/IOSMainWindow.swift", [
+    ("        presentationRoot.id(skins.version)\n",
+     "        presentationRoot.id(skins.version)\n            .background(SkinBackdrop())\n"),
+    ("""        NavigationStack(path: binding(for: tab)) {
+            content()
+                .appDestinations()
+        }""",
+     """        NavigationStack(path: binding(for: tab)) {
+            content()
+                .background(SkinBackdrop())
+                .appDestinations()
+        }"""),
+])
+# 7d. 旧玻璃面带皮肤色（iOS 26 以下底栏/悬浮面）
+patch("Sources/Coda/DesignSystem/GlassSurface.swift", [
+    ("""                shape.fill((dark ? Color.black : .white)
+                    .opacity(GlassSurfaceStyle.faceOpacity(dark: dark)))""",
+     """                shape.fill(SkinStore.shared.current.accent
+                    .opacity(GlassSurfaceStyle.faceOpacity(dark: dark) + 0.18))"""),
+    ("""                shape.fill(LinearGradient(
+                    colors: [.white.opacity(dark ? 0.07 : 0.18), .white.opacity(0.01),
+                             .black.opacity(dark ? 0.06 : 0.02)],""",
+     """                shape.fill(LinearGradient(
+                    colors: SkinStore.shared.current.gradient.map { $0.opacity(dark ? 0.28 : 0.38) },"""),
+])
+# 7e. 播放页/歌词页：流体背景上叠皮肤渐变（播放页皮肤单独选）
+patch("Sources/Coda/Features/Player/NowPlayingView.swift", [
+    ("""        return NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
+                                         colors: colors, playing: player.isPlaying && !immersive)
+            .environment(\\.colorScheme, backgroundColorScheme)""",
+     """        return NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
+                                         colors: colors, playing: player.isPlaying && !immersive)
+            .overlay {
+                LinearGradient(colors: SkinStore.shared.skin(.player).gradient,
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .opacity(0.42)
+                    .allowsHitTesting(false)
+            }
+            .environment(\\.colorScheme, backgroundColorScheme)"""),
+])
+# 7f. 灰色面（搜索框/胶囊/卡片底）换皮肤色：全局替换常用灰阶填充
+import re as _re
+for _rel in [
+    "Sources/Coda/Features/Pages/SearchView.swift",
+    "Sources/Coda/Features/Pages/CollectionsView.swift",
+    "Sources/Coda/DesignSystem/Cards.swift",
+    "Sources/Coda/DesignSystem/Components.swift",
+    "Sources/Coda/Features/GlassTabBar.swift",
+]:
+    _p = src / _rel
+    if not _p.exists():
+        print("WARN missing", _rel); continue
+    _t = _p.read_text()
+    _t2 = _t.replace(".primary.opacity(0.06)", "SkinStore.shared.current.accent.opacity(0.18)")
+    _t2 = _t2.replace("Color.primary.opacity(0.06)", "SkinStore.shared.current.accent.opacity(0.18)")
+    _t2 = _t2.replace(".primary.opacity(0.08)", "SkinStore.shared.current.accent.opacity(0.35)")
+    if _t2 != _t:
+        _p.write_text(_t2); print("skin-tinted surfaces", _rel)
+# 7g. 设置表单透出皮肤背景
+patch("Sources/Coda/Features/Shared/PageFormStyle.swift", [
+    ("""        if UIDevice.current.userInterfaceIdiom == .pad {
+            content
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+        } else {
+            content.formStyle(.grouped)
+        }""",
+     """        content
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(SkinBackdrop())"""),
+    ("content.listRowBackground(Color(uiColor: .secondarySystemBackground))",
+     "content.listRowBackground(SkinStore.shared.current.surfaceColor(dark: false).opacity(0.85))"),
+])
+print("skins full-effect patch done")

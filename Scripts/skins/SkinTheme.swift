@@ -1,5 +1,10 @@
 import SwiftUI
 import Combine
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
 
 /// 主题皮肤系统（chenhang748-ai 定制，AGPL-3.0）
 struct CodaSkin: Identifiable {
@@ -47,6 +52,8 @@ struct SkinSettingsPage: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(SkinBackdrop())
         .navigationTitle("主题皮肤")
     }
     @ViewBuilder private func skinRows(_ pick: @escaping (String) -> Void) -> some View {
@@ -60,5 +67,50 @@ struct SkinSettingsPage: View {
                 }
             }
         }
+    }
+}
+
+/// 皮肤完整生效：背景渐变 + 混色工具（修复只有字体色变的问题）
+extension CodaSkin {
+    private func rgb(_ c: Color) -> (Double, Double, Double) {
+        #if os(iOS)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return (Double(r), Double(g), Double(b))
+        #else
+        let ns = NSColor(c).usingColorSpace(.sRGB) ?? .black
+        return (Double(ns.redComponent), Double(ns.greenComponent), Double(ns.blueComponent))
+        #endif
+    }
+    private func mix(_ c: Color, toward t: (Double, Double, Double), _ f: Double) -> Color {
+        let s = rgb(c)
+        return Color(red: s.0 + (t.0 - s.0) * f, green: s.1 + (t.1 - s.1) * f, blue: s.2 + (t.2 - s.2) * f)
+    }
+    func pageColor(dark: Bool) -> Color { dark ? mix(deep, toward: (0.02, 0.02, 0.05), 0.78) : mix(accent, toward: (1, 1, 1), 0.86) }
+    func groupedColor(dark: Bool) -> Color { dark ? mix(deep, toward: (0.02, 0.02, 0.05), 0.70) : mix(accent, toward: (1, 1, 1), 0.80) }
+    func surfaceColor(dark: Bool) -> Color { dark ? mix(accent, toward: (0.05, 0.05, 0.08), 0.72) : mix(accent, toward: (1, 1, 1), 0.90) }
+    func selectionColor(dark: Bool) -> Color { dark ? mix(accent, toward: (0, 0, 0), 0.55) : mix(accent, toward: (1, 1, 1), 0.78) }
+}
+
+/// 全屏皮肤背景：渐变 + 光晕，铺在根视图和各页面背后
+struct SkinBackdrop: View {
+    var section: SkinSection = .home
+    @ObservedObject private var store = SkinStore.shared
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let skin = store.skin(section)
+        let dark = scheme == .dark
+        ZStack {
+            (dark ? Color.black : Color.white)
+            LinearGradient(colors: skin.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)
+                .opacity(dark ? 0.85 : 0.80)
+            Circle().fill(skin.accent.opacity(0.55)).frame(width: 340, height: 340)
+                .blur(radius: 70).offset(x: -130, y: -260)
+            Circle().fill(skin.deep.opacity(0.50)).frame(width: 300, height: 300)
+                .blur(radius: 70).offset(x: 140, y: 300)
+            (dark ? Color.black.opacity(0.42) : Color.white.opacity(0.38))
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
