@@ -61,4 +61,5 @@ sh, n = re.subn(r'CodaShelfVersionOrUnknown\(CodaShelfVersionAfterToken\(CodaShe
 if n > 0:
     print("shelf version readers switched: %d" % n)
 p.write_text(sh, encoding="utf-8")
+exec(open("Scripts/patch_lyrics_v90.py", encoding="utf-8").read())
 print("lyrics v83 patched")
