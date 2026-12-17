@@ -2215,8 +2215,9 @@ static void CodaShelfBypassEQInEngine(AVAudioEngine *engine, BOOL bypass) {
                 AVAudioNodeBus srcBus = [link[@"srcBus"] unsignedIntegerValue];
                 NSArray *dsts = link[@"dsts"];
                 AVAudioNodeBus eqDstBus = [link[@"eqDstBus"] unsignedIntegerValue];
+                if (engine.isRunning) continue;  // 播放中重连音频图会让引擎停转/无声，留待暂停后恢复
                 @try {
-                    [engine disconnectNodeInput:src bus:srcBus];
+                    [engine disconnectNodeOutput:src bus:srcBus];
                     [engine connect:src to:eq fromBus:srcBus toBus:0 format:nil];
                     for (AVAudioConnectionPoint *p in dsts) {
                         [engine connect:eq to:p.node fromBus:0 toBus:p.bus format:nil];
@@ -2287,8 +2288,8 @@ static void CodaShelfWatchEQRestore(void) {
     CodaShelfEQRestoreTicks = 0;
     CodaShelfEQRestoreTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
         CodaShelfEQRestoreTicks++;
-        BOOL stillPlaying = CodaShelfPlayingNow();
-        if (stillPlaying && CodaShelfEQRestoreTicks <= 60) return;
+        BOOL stillPlaying = CodaShelfPlayingNow() || CodaShelfAnyEngineRunning();
+        if (stillPlaying) return;  // 只要还在播就绝不重连 EQ 图（旧逻辑 60 秒后强制重连=回前台无声）
         [timer invalidate];
         CodaShelfEQRestoreTimer = nil;
         if (!CodaShelfAppBackgrounded) {

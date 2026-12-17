@@ -193,6 +193,57 @@ enum CodaNativeLyricsExport {
     print("  v96: 原生歌词导出 + 恢复播放兜底已应用")
 
 
+def patch_foreground_resume(root: pathlib.Path) -> None:
+    """回前台无声兜底：QQ 等音源请求在后台被取消/失效、或引擎回前台停转时，
+    重新激活音频会话；1.5 秒后仍没在播或进度冻结，就重新解析音源接着播。"""
+    svc = root / "Sources/Coda/Core/Player/PlayerService.swift"
+    s = svc.read_text(encoding="utf-8")
+    old = """    func refreshPlaybackPresentation() {
+        samplePlaybackClock()
+        updateLyricsCursor(at: livePlaybackTime)
+        lyricsCursor.seekRevision &+= 1
+    }"""
+    new = """    func refreshPlaybackPresentation() {
+        samplePlaybackClock()
+        updateLyricsCursor(at: livePlaybackTime)
+        lyricsCursor.seekRevision &+= 1
+        #if os(iOS)
+        guard isPlaying, let track = currentTrack else { return }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let startProgress = progress
+        let generation = resolveGeneration
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, self.isPlaying, self.currentTrack?.id == track.id,
+                  self.resolveGeneration == generation, self.trackResolution == nil else { return }
+            let frozen = abs(self.progress - startProgress) < 0.2
+            if self.engine.state != .playing || frozen {
+                PlaybackDiagnostics.note("foreground watchdog rebuild state=\\(self.engine.state) frozen=\\(frozen) at=\\(Int(self.progress))")
+                try? AVAudioSession.sharedInstance().setActive(true)
+                self.startPlaying(track, resumeAt: self.progress)
+            }
+        }
+        #endif
+    }"""
+    if "foreground watchdog rebuild" not in s:
+        if old not in s: raise SystemExit("找不到 refreshPlaybackPresentation 锚点")
+        s = s.replace(old, new, 1)
+    # 前台等待出声时更快重启（旧逻辑要等 90 秒；后台请求被取消后回前台应尽快重解析音源）
+    old_stall = "        guard stall.began.duration(to: now) >= .seconds(90), stall.awake >= .seconds(8) else { return }"
+    new_stall = """        #if os(iOS)
+        let foreground = UIApplication.shared.applicationState == .active
+        #else
+        let foreground = true
+        #endif
+        guard stall.began.duration(to: now) >= (foreground ? .seconds(4) : .seconds(90)),
+              stall.awake >= (foreground ? .seconds(3) : .seconds(8)) else { return }"""
+    if "foreground ? .seconds(4)" not in s:
+        if old_stall not in s: raise SystemExit("找不到 superviseSoundGap 锚点")
+        s = s.replace(old_stall, new_stall, 1)
+    svc.write_text(s, encoding="utf-8")
+    print("  回前台无声兜底已应用")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -211,6 +262,7 @@ def main() -> None:
     patch(main_window, OLD_OPEN, NEW_OPEN, "深链打开正在播放/隔空播放")
     patch_audio_bridge(root)
     patch_v96_app(root)
+    patch_foreground_resume(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(
