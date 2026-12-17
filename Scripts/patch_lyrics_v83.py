@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-# v83: 锁屏歌词卡片顶部显示歌名+歌手；全局行号连续上滑；声纹0.1s
-import pathlib
+# v83: 歌词卡片标题/歌手、连续上滑、声纹0.1s、单独导入版本号
+import pathlib, re
 
 def rep(text, old, new, label):
     if old not in text:
         raise SystemExit("锚点缺失: " + label)
     return text.replace(old, new, 1)
 
-# 1) Attributes: lyricBase
 p = pathlib.Path("Sources/LiveActivity/CodaPluginsActivityAttributes.swift")
 a = p.read_text(encoding="utf-8")
 if "lyricBase" not in a:
@@ -16,7 +15,6 @@ if "lyricBase" not in a:
     a = rep(a, "            self.lyricIndex = lyricIndex\n", "            self.lyricIndex = lyricIndex\n            self.lyricBase = lyricBase\n", "attr base assign")
 p.write_text(a, encoding="utf-8")
 
-# 1.5) Loader: return base index for stable animation ids
 p = pathlib.Path("Sources/LiveActivity/CodaLyricBatch.swift")
 lb = p.read_text(encoding="utf-8")
 if "base: Int" not in lb:
@@ -24,7 +22,6 @@ if "base: Int" not in lb:
     lb = rep(lb, "return (slice.map { $0.time }, slice.map { $0.text })", "return (slice.map { $0.time }, slice.map { $0.text }, start)", "loader base")
 p.write_text(lb, encoding="utf-8")
 
-# 2) LiveActivity: carry base + 0.1s wave
 p = pathlib.Path("Sources/LiveActivity/CodaLiveActivity.swift")
 la = p.read_text(encoding="utf-8")
 if "currentLyricBase" not in la:
@@ -41,11 +38,9 @@ if "minGap: TimeInterval = 0.1" not in la:
     la = rep(la, "let minGap: TimeInterval = self.pendingCritical ? 0.15 : 0.3", "let minGap: TimeInterval = 0.1", "minGap 0.1")
 p.write_text(la, encoding="utf-8")
 
-# 3) Widget: title+artist header, global row ids, smooth animation
 p = pathlib.Path("Sources/Widget/CodaPluginsWidgetBundle.swift")
 w = p.read_text(encoding="utf-8")
 if "ArtworkBox(base64: state.artworkBase64, size: 28)" not in w:
-    import re
     new_hdr = """                ArtworkBox(base64: state.artworkBase64, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(state.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
@@ -59,4 +54,11 @@ if "ArtworkBox(base64: state.artworkBase64, size: 28)" not in w:
     w = rep(w, ".animation(state.isPlaying ? .easeInOut(duration: 0.35) : nil, value: currentIndex)", ".animation(state.isPlaying ? .easeInOut(duration: 0.45) : nil, value: (state.lyricBase ?? 0) + currentIndex)", "widget animation value")
     w = rep(w, '    var id: String { "\\(index)-\\(text)" }', "    var id: Int { index }", "widget row id")
 p.write_text(w, encoding="utf-8")
+
+p = pathlib.Path("Sources/Shelf/CodaPluginShelf.m")
+sh = p.read_text(encoding="utf-8")
+sh, n = re.subn(r'CodaShelfVersionOrUnknown\(CodaShelfVersionAfterToken\(CodaShelfBinaryData\(@"([^"]+)"\), @"([^"]+)"\)\)', r'CodaShelfVersionOrUnknown(CodaShelfReadVersion(@"\1", @"\2"))', sh)
+if n > 0:
+    print("shelf version readers switched: %d" % n)
+p.write_text(sh, encoding="utf-8")
 print("lyrics v83 patched")
