@@ -35,12 +35,11 @@ if "CarPlaySmallCard" not in w:
     w = w.replace(old_content, new_content, 1)
 
     old_body = "    var body: some WidgetConfiguration {\n        ActivityConfiguration(for: CodaPluginsActivityAttributesV2.self)"
+    # 注意: 不能写 if #available / else 两分支返回不同 opaque 类型,
+    # 旧版 Xcode (Codemagic) 会报 branches have mismatching types。
+    # appex 部署目标已在 project.yml 提到 iOS 18, 这里无条件调用。
     new_body = """    var body: some WidgetConfiguration {
-        if #available(iOS 18.0, *) {
-            baseActivityConfiguration.supplementalActivityFamilies([.small])
-        } else {
-            baseActivityConfiguration
-        }
+        baseActivityConfiguration.supplementalActivityFamilies([.small])
     }
 
     private var baseActivityConfiguration: some WidgetConfiguration {

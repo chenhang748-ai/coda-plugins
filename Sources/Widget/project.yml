@@ -1,7 +1,7 @@
 name: CodaPluginsWidget
 options:
   deploymentTarget:
-    iOS: "16.2"
+    iOS: "18.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -27,7 +27,7 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         SKIP_INSTALL: YES
-        IPHONEOS_DEPLOYMENT_TARGET: "16.2"
+        IPHONEOS_DEPLOYMENT_TARGET: "18.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
 schemes:
