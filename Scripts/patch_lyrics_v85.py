@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# v85: 锁屏三行歌词整体上下滑动，中间行固定高亮
+# v85: 锁屏三行歌词整体上下滑动 + v86 整首歌歌词
 import pathlib
 
 p = pathlib.Path("Sources/Widget/CodaPluginsWidgetBundle.swift")
@@ -85,4 +85,19 @@ private struct LyricRow: Identifiable {
 }
 '''
 p.write_text(w.rstrip() + "\n" + card, encoding="utf-8")
-print("lyrics v85 patched")
+
+# v86: 传整首歌歌词，不再切片3行
+p = pathlib.Path("Sources/LiveActivity/CodaLyricBatch.swift")
+s = p.read_text(encoding="utf-8")
+old = """        let start = active >= 0 ? max(0, active - 1) : 0
+        let end = min(entries.count, start + 3)
+        guard start < end else { return nil }
+        let slice = Array(entries[start..<end])
+        return (slice.map { $0.time }, slice.map { $0.text }, start)"""
+new = """        return (entries.map { $0.time }, entries.map { $0.text }, 0)"""
+if old in s:
+    s = s.replace(old, new, 1)
+elif "entries.map { $0.text }, 0" not in s:
+    raise SystemExit("锚点缺失: lyric full batch")
+p.write_text(s, encoding="utf-8")
+print("lyrics v85+v86 patched")
