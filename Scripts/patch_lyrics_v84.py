@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# v84: 歌词匹配更稳（兼容歌手含专辑/空格/多歌手；精确未命中回退最近写入的歌词缓存）
+# v84: 歌词匹配更稳 + 修复实时活动设置页开关点击无响应
 import pathlib
 
 def rep(text, old, new, label):
@@ -9,7 +9,6 @@ def rep(text, old, new, label):
 
 p = pathlib.Path("Sources/LiveActivity/CodaLyricBatch.swift")
 s = p.read_text(encoding="utf-8")
-
 if "recentCacheEntries" not in s:
     s = rep(s, "        let candidates = candidateFiles()\n", "        if let recent = recentCacheEntries() {\n            cachedPath = recent.path; cachedEntries = recent.entries\n            NSLog(\"[CodaPlugins/LiveActivity] 歌词缓存最近写入命中 file=%@ lines=%lu\", (recent.path as NSString).lastPathComponent, recent.entries.count)\n            return recent.entries\n        }\n        let candidates = candidateFiles()\n", "recent fallback")
     old_var = '''        var titles = [title]
@@ -41,4 +40,24 @@ if "recentCacheEntries" not in s:
     private func candidateFiles() -> [(path: String, modified: Date)] {'''
     s = rep(s, "    private func candidateFiles() -> [(path: String, modified: Date)] {", helper, "recent helper")
 p.write_text(s, encoding="utf-8")
+
+p = pathlib.Path("Sources/Shelf/CodaPluginShelf.m")
+sh = p.read_text(encoding="utf-8")
+old_sw = """            [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = toggle;
+        }
+    } else {
+        cell.textLabel.text = @"说明";
+        cell.detailTextLabel.text = @"锁屏与灵动岛可分别开关"""
+new_sw = """            [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
+            toggle.userInteractionEnabled = YES;
+            cell.accessoryView = CodaShelfSwitchAccessory(toggle, NO);
+        }
+    } else {
+        cell.textLabel.text = @"说明";
+        cell.detailTextLabel.text = @"锁屏与灵动岛可分别开关"""
+if old_sw in sh:
+    sh = sh.replace(old_sw, new_sw, 1)
+    print("builtin switches wrapped")
+p.write_text(sh, encoding="utf-8")
 print("lyrics v84 patched")
