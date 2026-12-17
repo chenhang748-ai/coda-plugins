@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # v84: 歌词匹配更稳 + 设置页开关修复 + 默认歌词
+# v87: 顶部显示真实歌名+歌手；切歌重置歌词缓存查询
 import pathlib
 
 def rep(text, old, new, label):
@@ -41,6 +42,16 @@ if "recentCacheEntries" not in s:
     s = rep(s, "    private func candidateFiles() -> [(path: String, modified: Date)] {", helper, "recent helper")
 p.write_text(s, encoding="utf-8")
 
+# v87 pre:
+if "cachedQuery" not in s if False else False:
+    pass
+s = p.read_text(encoding="utf-8")
+if "cachedQuery" not in s:
+    s = rep(s, '    private var cachedTrackKey = ""\n', '    private var cachedTrackKey = ""\n    private var cachedQuery = ""\n', "cachedQuery var")
+    s = rep(s, 'func reset() { cachedTrackKey = ""; cachedPath = nil; cachedEntries = [] }', 'func reset() { cachedTrackKey = ""; cachedQuery = ""; cachedPath = nil; cachedEntries = [] }', "reset query")
+    s = rep(s, '        if trackKey != cachedTrackKey { reset(); cachedTrackKey = trackKey }\n', '        let queryKey = title + "|" + subtitle\n        if trackKey != cachedTrackKey || queryKey != cachedQuery { reset(); cachedTrackKey = trackKey; cachedQuery = queryKey }\n', "batch query reset")
+p.write_text(s, encoding="utf-8")
+
 p = pathlib.Path("Sources/Shelf/CodaPluginShelf.m")
 sh = p.read_text(encoding="utf-8")
 old_sw = """            [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
@@ -64,5 +75,25 @@ p.write_text(sh, encoding="utf-8")
 p = pathlib.Path("Sources/LiveActivity/CodaLiveActivity.swift")
 la = p.read_text(encoding="utf-8")
 la = la.replace('return boolValue("LiveActivityLockScreenLyrics") ?? false', 'return boolValue("LiveActivityLockScreenLyrics") ?? true')
+if "resolvedSubtitle" not in la:
+    old_ts = "        let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)\n        let subtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)\n"
+    new_ts = """        var resolvedTitle = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        var resolvedSubtitle = rawSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        for sep in [" · ", "·", " - "] {
+            if let r = resolvedSubtitle.range(of: sep) {
+                let left = resolvedSubtitle[..<r.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+                let right = resolvedSubtitle[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !left.isEmpty && !right.isEmpty {
+                    resolvedTitle = left
+                    resolvedSubtitle = right
+                    break
+                }
+            }
+        }
+        let title = resolvedTitle
+        let subtitle = resolvedSubtitle
+"""
+    la = rep(la, old_ts, new_ts, "title subtitle resolve")
+    la = rep(la, 'let trackKey = "\\(album)|\\(Int(duration.rounded()))"', 'let trackKey = "\\(title)|\\(album)|\\(Int(duration.rounded()))"', "trackKey title")
 p.write_text(la, encoding="utf-8")
-print("lyrics v84 patched")
+print("lyrics v84+v87 patched")
