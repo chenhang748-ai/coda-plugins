@@ -211,6 +211,13 @@ def main() -> None:
     patch(main_window, OLD_OPEN, NEW_OPEN, "深链打开正在播放/隔空播放")
     patch_audio_bridge(root)
     patch_v96_app(root)
+    # B 版液态玻璃彩布局（chenhang748-ai 定制）
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "patch_b", pathlib.Path(__file__).with_name("patch_b_liquid_glass.py"))
+    mod = importlib.util.module_from_spec(spec)
+    import sys as _s; _s.argv = [_s.argv[0], str(root)]
+    spec.loader.exec_module(mod)
     print("完成")
 
 

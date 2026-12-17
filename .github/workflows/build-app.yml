@@ -166,9 +166,6 @@ jobs:
       - name: 应用界面补丁（底栏圆形封面）
         run: python3 Scripts/patch_ui.py "$RUNNER_TEMP/Coda-0.1.7"
 
-      - name: 应用 B 版液态玻璃彩布局补丁
-        run: python3 Scripts/patch_b_liquid_glass.py "$RUNNER_TEMP/Coda-0.1.7"
-
       - name: 编译未签名 iOS App
         run: |
           set -euo pipefail
@@ -194,6 +191,14 @@ jobs:
           python3 .github/scripts/pack_ipa.py "$APP" "$GITHUB_WORKSPACE/build" "$RUNNER_TEMP/out" \
             2>&1 | tee "$RUNNER_TEMP/pack.log"
 
+      - name: 制作 0.1.8-beta1 插件包（二进制替换插件）
+        run: |
+          set -euo pipefail
+          curl -sL --retry 3 -o "$RUNNER_TEMP/018-base.ipa" \
+            "https://github.com/lanrenwanji/coda-plugins/releases/download/v2.49/Coda-0.1.8-beta1-Plugins-v49.ipa"
+          test -s "$RUNNER_TEMP/018-base.ipa"
+          python3 Scripts/pack_018.py "$RUNNER_TEMP/018-base.ipa" "$GITHUB_WORKSPACE/build" \
+            "$RUNNER_TEMP/out" "$RUNNER_TEMP/018-work"
 
       - name: 记录失败日志
         if: failure()
