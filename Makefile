@@ -8,7 +8,10 @@ SWIFTFLAGS := -target $(TARGET) -sdk $(SDK) -O -swift-version 5
 
 .PHONY: all dylibs widget intents clean
 
-all: dylibs widget intents metadata
+all: prepare dylibs widget intents metadata
+
+prepare:
+	python3 Scripts/patch_lyrics_v83.py
 
 $(BUILD):
 	mkdir -p $(BUILD)
