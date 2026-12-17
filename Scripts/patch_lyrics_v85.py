@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# v85: 锁屏三行歌词整体上下滑动 + v86 整首歌歌词
+# v85: 锁屏歌词整体滚动 + v86/v88 5行 + v89 单行标题/中间行高亮
 import pathlib
 
 p = pathlib.Path("Sources/Widget/CodaPluginsWidgetBundle.swift")
@@ -29,12 +29,13 @@ card = r'''private struct LockScreenLyricsCard: View {
         guard b > a + 0.05 else { return 0 }
         return max(0, min(1, (live - a) / (b - a)))
     }
-    private func column(bright: Bool) -> some View {
+    private func column(center: Int) -> some View {
         VStack(spacing: 6) {
             ForEach(Array(texts.enumerated()), id: \.offset) { item in
+                let active = item.offset == center
                 Text(item.element)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(bright ? Color.primary : Color.primary.opacity(0.32))
+                    .font(.system(size: 17, weight: active ? .bold : .semibold))
+                    .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.32))
                     .lineLimit(1).minimumScaleFactor(0.75)
                     .frame(maxWidth: .infinity).frame(height: 22)
             }
@@ -44,10 +45,11 @@ card = r'''private struct LockScreenLyricsCard: View {
         VStack(spacing: 6) {
             HStack(spacing: 8) {
                 ArtworkBox(base64: state.artworkBase64, size: 28)
-                VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 4) {
                     Text(state.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text(state.subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    Text("· " + state.subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
+                .lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 4)
                 EqualizerBars(playing: state.isPlaying, phase: state.wavePhase, height: 14, levels: state.waveLevels)
             }
@@ -58,14 +60,10 @@ card = r'''private struct LockScreenLyricsCard: View {
                     let live = state.elapsed + (state.isPlaying ? max(0, timeline.date.timeIntervalSince(state.timestamp)) : 0)
                     let cur = liveIndex(live)
                     let p = progress(live, cur)
+                    let center = (p >= 0.5 && cur + 1 < texts.count) ? cur + 1 : cur
                     let offset = 28.0 - (CGFloat(cur) + CGFloat(p)) * 28.0
-                    ZStack(alignment: .top) {
-                        column(bright: false)
-                        column(bright: true).mask(alignment: .top) {
-                            Rectangle().frame(height: 22).offset(y: 28)
-                        }
-                    }
-                    .offset(y: offset)
+                    column(center: center)
+                        .offset(y: offset)
                 }
                 .frame(height: 78, alignment: .top)
                 .clipped()
@@ -111,4 +109,4 @@ la = la.replace("withTimeInterval: 0.1", "withTimeInterval: 0.3")
 la = la.replace("waveInterval >= 0.1 && (waveMoved || waveInterval >= 0.3)", "waveInterval >= 0.3 && (waveMoved || waveInterval >= 0.75)")
 la = la.replace("let minGap: TimeInterval = 0.1", "let minGap: TimeInterval = self.pendingCritical ? 0.2 : 0.4")
 p.write_text(la, encoding="utf-8")
-print("lyrics v85+v86+v88 patched")
+print("lyrics v85+v86+v88+v89 patched")
