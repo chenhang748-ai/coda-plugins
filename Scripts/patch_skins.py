@@ -190,3 +190,144 @@ patch("Sources/Coda/Features/Shared/PageFormStyle.swift", [
      "content.listRowBackground(SkinStore.shared.current.surfaceColor(dark: false).opacity(0.85))"),
 ])
 print("skins full-effect patch done")
+
+# 8. v3 真机反馈优化
+# 8a. 标题栏断层：页面背景统一皮肤渐变并铺满安全区（原浅色实色只铺安全区内，顶部露深色）
+patch("Sources/Coda/Features/Detail/DetailArtworkBackground.swift", [
+    ("""                } else {
+                    Theme.LikedMusic.background(systemScheme)
+                }""",
+     """                } else {
+                    SkinBackdrop()
+                }"""),
+])
+# 探索页同样铺皮肤背景
+patch("Sources/Coda/Features/Pages/SearchView.swift", [
+    ("""                PlayerClearanceSpacer()
+            }
+            .appTabRootTitleLift()""",
+     """                PlayerClearanceSpacer()
+            }
+            .background(SkinBackdrop())
+            .appTabRootTitleLift()"""),
+    # 探索顶部加爱听直达
+    ("""                } else {
+                    // 探索 has no separate 精选 page in any layout: browse here.
+                    ExploreShelves()
+                }""",
+     """                } else {
+                    SkinQuickRow()
+                    // 探索 has no separate 精选 page in any layout: browse here.
+                    ExploreShelves()
+                }"""),
+])
+# 首页顶部加爱听直达（精选推荐之前）
+patch("Sources/Coda/Features/Home/AggregateHomeView.swift", [
+    ("""                        AggregateFeaturedRow(slots: slots, resetKey: providerKey)""",
+     """                        SkinQuickRow()
+                            .pageSection(kind: "home-quick", estimatedHeight: 120)
+                        AggregateFeaturedRow(slots: slots, resetKey: providerKey)"""),
+])
+# 8b. 歌单卡平台标识：徽章带平台名，标题下加平台行
+patch("Sources/Coda/DesignSystem/Components.swift", [
+    ("""        CoverBadge {
+            PlatformMark(provider: provider, size: 11)
+        } text: {
+            Text(text)
+        }""",
+     """        CoverBadge {
+            PlatformMark(provider: provider, size: 11)
+        } text: {
+            Text("\\(provider.shortName) · \\(text)")
+        }"""),
+])
+patch("Sources/Coda/Features/Home/HomeView.swift", [
+    ("""                    } else if let badge {
+                        CoverPlatformMarks(providers: [badge])
+                    }""",
+     """                    } else if let badge {
+                        CoverInfoBadge(provider: badge, text: "")
+                            .padding(Theme.Spacing.small)
+                    }"""),
+    ("""            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(Theme.Typography.caption)
+                    .lineLimit(1)
+                    .foregroundStyle(.secondary)
+                    .modifier(CoverCardWidth(size: flexibleWidth ? nil : size))
+            }""",
+     """            if let badge {
+                HStack(spacing: 4) {
+                    PlatformMark(provider: badge, size: 12)
+                    Text(badge.name)
+                        .font(Theme.Typography.caption.weight(.semibold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(SkinStore.shared.current.accent)
+                .modifier(CoverCardWidth(size: flexibleWidth ? nil : size))
+            }
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(Theme.Typography.caption)
+                    .lineLimit(1)
+                    .foregroundStyle(.secondary)
+                    .modifier(CoverCardWidth(size: flexibleWidth ? nil : size))
+            }"""),
+])
+# 徽章空文本时不显示多余分隔符
+patch("Sources/Coda/DesignSystem/Components.swift", [
+    ('Text("\\(provider.shortName) · \\(text)")',
+     'Text(text.isEmpty ? provider.shortName : "\\(provider.shortName) · \\(text)")'),
+])
+print("v3 patch part1 done")
+
+# 8c. 头像叠放可点切换账号（旋转动画 + 账号菜单）
+patch("Sources/Coda/Features/Pages/LibraryAccountHeader.swift", [
+    ("""    @State private var width: CGFloat = 0""",
+     """    @State private var width: CGFloat = 0
+    @ObservedObject private var accountManager = MusicAccountManager.shared
+    @State private var avatarSpin: Double = 0"""),
+    ("""            LibraryAvatarStack(entries: entries, side: Self.height, fansOut: isWide)""",
+     """            accountSwitcher"""),
+    ("""    @ViewBuilder
+    private var platformLine: some View {""",
+     """    /// 叠放头像可点：旋转一下，弹出账号菜单切换主账号。
+    private var accountSwitcher: some View {
+        Menu {
+            if accountManager.accounts.isEmpty {
+                Button(action: onLogin) { Label("登录账号", systemImage: "person.crop.circle.badge.plus") }
+            } else {
+                ForEach(accountManager.accounts) { item in
+                    Button {
+                        avatarSpin += 360
+                        Task { try? await accountManager.makeBase(item) }
+                    } label: {
+                        Label("\\(item.nickname) · \\(item.provider.name)",
+                              systemImage: item.id == accountManager.currentID ? "checkmark.circle.fill" : "person.circle")
+                    }
+                }
+                Divider()
+                Button(action: onLogin) { Label("添加账号", systemImage: "plus.circle") }
+            }
+        } label: {
+            LibraryAvatarStack(entries: entries, side: Self.height, fansOut: isWide)
+                .rotationEffect(.degrees(avatarSpin))
+                .animation(.spring(response: 0.55, dampingFraction: 0.7), value: avatarSpin)
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 26, height: 26)
+                        .background(SkinStore.shared.current.accent, in: Circle())
+                        .overlay(Circle().strokeBorder(.background, lineWidth: 2))
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("切换账号")
+    }
+
+    @ViewBuilder
+    private var platformLine: some View {"""),
+])
+print("v3 patch done")

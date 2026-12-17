@@ -114,3 +114,72 @@ struct SkinBackdrop: View {
         .allowsHitTesting(false)
     }
 }
+
+/// v3：首页/探索顶部「爱听直达」——我的喜欢一键播、每日推荐、最近播放、排行榜
+struct SkinQuickRow: View {
+    @ObservedObject private var mode = AggregateMode.shared
+    @Environment(\.openDestination) private var openDestination
+    private var liked: (playlist: PlaylistSummary, provider: MusicProvider)? {
+        for provider in mode.providers {
+            if let p = mode.orderedPlaylists(of: provider, likedID: nil).first(where: { $0.isLikedSongsList }) {
+                return (p, provider)
+            }
+        }
+        return nil
+    }
+    var body: some View {
+        ScenePreservingScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                if let liked {
+                    quickCard(icon: "heart.fill", title: "我的喜欢",
+                              subtitle: "\(liked.provider.shortName) · \(liked.playlist.trackCount) 首",
+                              play: { CoverFlowPlayback.shared.play(.playlist(liked.playlist.id, name: liked.playlist.name)) },
+                              open: { openDestination(.playlist(liked.playlist.id)) })
+                }
+                quickCard(icon: "calendar", title: "每日推荐", subtitle: "今天为你挑的",
+                          play: nil, open: { openDestination(.daily) })
+                quickCard(icon: "clock.arrow.circlepath", title: "最近播放", subtitle: "接着听",
+                          play: nil, open: { openDestination(.recents) })
+                quickCard(icon: "chart.bar.fill", title: "排行榜", subtitle: "大家都在听",
+                          play: nil, open: { openDestination(.toplists) })
+                quickCard(icon: "star.fill", title: "我的收藏", subtitle: "收藏的专辑歌单",
+                          play: nil, open: { openDestination(.collections) })
+            }
+            .padding(.horizontal, Theme.Layout.contentInset)
+            .padding(.vertical, 2)
+        }
+    }
+    private func quickCard(icon: String, title: String, subtitle: String,
+                           play: (() -> Void)?, open: @escaping () -> Void) -> some View {
+        let skin = SkinStore.shared.current
+        return ZStack(alignment: .bottomTrailing) {
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Image(systemName: icon).font(.system(size: 20, weight: .semibold))
+                    Text(title).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                    Text(subtitle).font(.system(size: 12)).opacity(0.85).lineLimit(1)
+                }
+                .foregroundStyle(.white)
+                .frame(width: 132, height: 92, alignment: .leading)
+                .padding(14)
+                .background(LinearGradient(colors: skin.gradient, startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: skin.panelRadius, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: skin.panelRadius, style: .continuous))
+            }
+            .buttonStyle(.pressable)
+            if let play {
+                Button(action: play) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(skin.accent)
+                        .frame(width: 38, height: 38)
+                        .background(.white, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.pressable)
+                .padding(10)
+                .accessibilityLabel("播放\(title)")
+            }
+        }
+    }
+}
