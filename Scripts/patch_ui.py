@@ -402,6 +402,352 @@ def patch_one_tap_repair(root: pathlib.Path) -> None:
     print("  一键修复已应用")
 
 
+def patch_phone_login_persistence(root: pathlib.Path) -> None:
+    """手机号+验证码登录优先 + 登录持久化/保活续期。
+
+    背景：宿主与主流平台插件（网易云/QQ/酷狗/汽水/咪咕/B站）本就支持
+    sendSmsCode/smsLogin，但登录页默认停在扫码、手机号不记忆，用户感知不到；
+    登录过期则因为：①凭证只存钥匙串，换证书/换 Apple ID 自签覆盖安装后
+    钥匙串访问组变化读不到；②保活续期只跑当前平台、且插件没给下次检查
+    时间时循环直接结束；③没有 refreshSession 的平台从不保活，服务端
+    滑动过期到点就失效。
+    本补丁：短信登录排第一并默认选中、记住手机号预填；凭证双写沙盒备份
+    （退出登录同步删）；所有已保存账号都保活——有续期接口的定期续期并
+    落盘，没有的定期访问资料接口保活。波点/酷我插件本身没有短信登录
+    接口，宿主侧加不了，仍是扫码/网页。"""
+    # 1) ScriptPlatform：短信登录优先 + 全平台保活续期
+    sp = root / "Sources/Coda/Core/Plugins/ScriptPlatform.swift"
+    s = sp.read_text(encoding="utf-8")
+    old_methods = """    static func methods(of platform: ScriptPlatform) -> [Method] {
+        Method.allCases.filter {
+            switch $0 {
+            case .qr: return platform.has("auth@1", "createQr")
+            case .sms: return platform.has("auth@1", "sendSmsCode") && platform.has("auth@1", "smsLogin")
+            case .web: return platform.has("auth@1", "webLogin")
+            }
+        }
+    }"""
+    new_methods = """    static func methods(of platform: ScriptPlatform) -> [Method] {
+        // 手机号+验证码登录排第一（chenhang748-ai 定制）：不用另一台设备扫码。
+        [Method.sms, .qr, .web].filter {
+            switch $0 {
+            case .qr: return platform.has("auth@1", "createQr")
+            case .sms: return platform.has("auth@1", "sendSmsCode") && platform.has("auth@1", "smsLogin")
+            case .web: return platform.has("auth@1", "webLogin")
+            }
+        }
+    }"""
+    if "[Method.sms, .qr, .web]" not in s:
+        if old_methods not in s: raise SystemExit("找不到 ScriptQRLogin.methods 锚点（手机号登录）")
+        s = s.replace(old_methods, new_methods, 1)
+    old_default = "        method = offered.first ?? .qr"
+    new_default = "        method = offered.contains(.sms) ? .sms : (offered.first ?? .qr)"
+    if new_default not in s:
+        if old_default not in s: raise SystemExit("找不到 ScriptQRLogin 默认登录方式锚点（手机号登录）")
+        s = s.replace(old_default, new_default, 1)
+    old_maintain = """    func maintainSession(onRenewed: @escaping @MainActor () -> Void) -> Task<Void, Never>? {
+        guard has("auth@1", "refreshSession") else { return nil }
+        return Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.hasSession, AccountStore.shared.provider == self.provider else { return }
+                let result = await self.renewSessionIfNeeded()
+                if result.renewed, AccountStore.shared.provider == self.provider { onRenewed() }
+                guard let delay = result.nextCheckSeconds, delay > 0 else { return }
+                try? await Task.sleep(for: .seconds(min(max(delay, 60), 3600)))
+            }
+        }
+    }"""
+    new_maintain = """    func maintainSession(onRenewed: @escaping @MainActor () -> Void) -> Task<Void, Never>? {
+        // 没有续期接口的平台也保活：定期访问资料接口，让服务端滑动过期计时重来。
+        guard has("auth@1", "refreshSession") || has("auth@1", "getProfile")
+                || has("auth@1", "validate") else { return nil }
+        return Task { [weak self] in
+            while !Task.isCancelled {
+                // 所有已保存账号都保活，不只当前平台（chenhang748-ai 定制）。
+                guard let self, self.hasSession else { return }
+                let result = await self.renewSessionIfNeeded()
+                if result.renewed { onRenewed() }
+                // 插件没给下次检查时间也别停：默认 6 小时后再查（睡眠上限 1 小时）。
+                let delay = result.nextCheckSeconds.flatMap { $0 > 0 ? $0 : nil } ?? 6 * 3600
+                try? await Task.sleep(for: .seconds(min(max(delay, 60), 3600)))
+            }
+        }
+    }"""
+    if "所有已保存账号都保活" not in s:
+        if old_maintain not in s: raise SystemExit("找不到 maintainSession 锚点（登录保活）")
+        s = s.replace(old_maintain, new_maintain, 1)
+    old_renew = """    private func renewSessionIfNeeded() async -> (renewed: Bool, nextCheckSeconds: Double?) {
+        guard hasSession, has("auth@1", "refreshSession") else { return (false, nil) }
+        let snapshot = credentials
+        guard let value = try? await call("auth@1", "refreshSession", .from(snapshot)) else { return (false, 300) }
+        guard credentials == snapshot else { return (false, nil) }
+        let nextDelay = value["nextCheckSeconds"]?.double"""
+    new_renew = """    private func renewSessionIfNeeded() async -> (renewed: Bool, nextCheckSeconds: Double?) {
+        guard hasSession else { return (false, nil) }
+        guard has("auth@1", "refreshSession") else {
+            // 无续期接口（网易云/汽水/酷狗等）：用现有凭证访问一次资料接口保活。
+            if has("auth@1", "getProfile") {
+                _ = try? await call("auth@1", "getProfile", .from(credentials))
+            } else if has("auth@1", "validate") {
+                _ = try? await call("auth@1", "validate", .from(credentials))
+            }
+            return (false, 6 * 3600)
+        }
+        let snapshot = credentials
+        guard let value = try? await call("auth@1", "refreshSession", .from(snapshot)) else { return (false, 300) }
+        guard credentials == snapshot else { return (false, nil) }
+        let nextDelay = value["nextCheckSeconds"]?.double ?? 6 * 3600"""
+    if "无续期接口（网易云/汽水/酷狗等）" not in s:
+        if old_renew not in s: raise SystemExit("找不到 renewSessionIfNeeded 锚点（登录保活）")
+        s = s.replace(old_renew, new_renew, 1)
+    sp.write_text(s, encoding="utf-8")
+    print("  手机号登录优先 + 全平台保活续期已应用")
+
+    # 2) PlatformLoginSession：记住手机号并预填（只记号码，不记验证码）
+    ls = root / "Sources/Coda/Features/Shared/PlatformLoginSession.swift"
+    t = ls.read_text(encoding="utf-8")
+    old_login = """        endAttempt()
+        let login = platform.makeQRLogin() ?? PlatformQRLogin()
+        attempt = Attempt(provider: provider, platform: platform, login: login)"""
+    new_login = """        endAttempt()
+        let login = platform.makeQRLogin() ?? PlatformQRLogin()
+        if login.phone.isEmpty, let saved = UserDefaults.standard.string(forKey: "coda.login.phone") {
+            login.phone = saved
+        }
+        attempt = Attempt(provider: provider, platform: platform, login: login)"""
+    if "coda.login.phone" not in t:
+        if old_login not in t: raise SystemExit("找不到 PlatformLoginSession.login 锚点（记住手机号）")
+        t = t.replace(old_login, new_login, 1)
+        old_send = """        login.phone = phone
+        login.codeSent = false"""
+        new_send = """        login.phone = phone
+        UserDefaults.standard.set(phone, forKey: "coda.login.phone")
+        login.codeSent = false"""
+        if old_send not in t: raise SystemExit("找不到 sendSmsCode 锚点（记住手机号）")
+        t = t.replace(old_send, new_send, 1)
+        ls.write_text(t, encoding="utf-8")
+    print("  记住手机号预填已应用")
+
+    # 3) ProviderCredentialDefaults：凭证双写沙盒备份（换证书重签不丢登录）
+    mp = root / "Sources/Coda/Core/Storage/MusicProvider.swift"
+    m = mp.read_text(encoding="utf-8")
+    if "CredentialBackup" not in m:
+        old_cache = "    private var attemptedReads: Set<String> = []"
+        new_cache = """    private var attemptedReads: Set<String> = []
+    // 登录凭证双写备份（chenhang748-ai 定制）：钥匙串之外再存一份到 App 沙盒。
+    // 换证书/换 Apple ID 自签覆盖安装时钥匙串访问组变化、凭证读不到，
+    // 沙盒文件还在，登录就不会丢；退出登录时同步删除。文件带首次解锁后保护。
+    private func mirrorURL(forKey key: String) -> URL {
+        let name = Data(key.utf8).base64EncodedString()
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "+", with: "-")
+        return CodaDirectories.applicationSupport("CredentialBackup")
+            .appendingPathComponent(name + ".bin")
+    }
+    private func mirrorWrite(_ data: Data, forKey key: String) -> Bool {
+        (try? data.write(to: mirrorURL(forKey: key),
+                         options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil
+    }
+    private func mirrorRead(forKey key: String) -> Data? {
+        try? Data(contentsOf: mirrorURL(forKey: key))
+    }
+    private func mirrorRemove(forKey key: String) {
+        try? FileManager.default.removeItem(at: mirrorURL(forKey: key))
+    }"""
+        if old_cache not in m: raise SystemExit("找不到 ProviderCredentialDefaults 缓存锚点（凭证备份）")
+        m = m.replace(old_cache, new_cache, 1)
+        old_read = """        let status = SecItemCopyMatching(q as CFDictionary, &result)
+        lastError = status == errSecSuccess ? nil : status
+        let data = status == errSecSuccess ? result as? Data : nil"""
+        new_read = """        let status = SecItemCopyMatching(q as CFDictionary, &result)
+        lastError = status == errSecSuccess ? nil : status
+        var data = status == errSecSuccess ? result as? Data : nil
+        if data == nil, let mirrored = mirrorRead(forKey: key) {
+            // 钥匙串读不到（多半是换证书重签）：用沙盒备份恢复，并回填钥匙串。
+            data = mirrored
+            lastError = nil
+            var add = query
+            add[kSecAttrAccount as String] = key
+            add[kSecValueData as String] = mirrored
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            _ = SecItemAdd(add as CFDictionary, nil)
+        }"""
+        if old_read not in m: raise SystemExit("找不到 ProviderCredentialDefaults 读取锚点（凭证备份）")
+        m = m.replace(old_read, new_read, 1)
+        old_same = """        if attemptedReads.contains(key), cachedCredentials[key] == data {
+            lastError = nil
+            return true
+        }"""
+        new_same = """        if attemptedReads.contains(key), cachedCredentials[key] == data {
+            _ = mirrorWrite(data, forKey: key)
+            lastError = nil
+            return true
+        }"""
+        if old_same not in m: raise SystemExit("找不到 ProviderCredentialDefaults 未变锚点（凭证备份）")
+        m = m.replace(old_same, new_same, 1)
+        old_write = """        lastError = status == errSecSuccess ? nil : status
+        if status == errSecSuccess {
+            attemptedReads.insert(key)
+            cachedCredentials[key] = data
+        }
+        return status == errSecSuccess"""
+        new_write = """        let mirrored = mirrorWrite(data, forKey: key)
+        let saved = status == errSecSuccess || mirrored
+        lastError = saved ? nil : status
+        if saved {
+            attemptedReads.insert(key)
+            cachedCredentials[key] = data
+        }
+        return saved"""
+        if old_write not in m: raise SystemExit("找不到 ProviderCredentialDefaults 写入锚点（凭证备份）")
+        m = m.replace(old_write, new_write, 1)
+        old_remove = """    func removeObject(forKey key: String) {
+        credentialLock.lock()
+        defer { credentialLock.unlock() }"""
+        new_remove = """    func removeObject(forKey key: String) {
+        credentialLock.lock()
+        defer { credentialLock.unlock() }
+        mirrorRemove(forKey: key)"""
+        if old_remove not in m: raise SystemExit("找不到 ProviderCredentialDefaults 删除锚点（凭证备份）")
+        m = m.replace(old_remove, new_remove, 1)
+        mp.write_text(m, encoding="utf-8")
+    print("  登录凭证沙盒双写备份已应用")
+
+    # 4) PluginSecrets：插件 secrets 同样双写备份
+    ps = root / "Sources/Coda/Core/Plugins/PluginStores.swift"
+    p = ps.read_text(encoding="utf-8")
+    if "secrets-mirror" not in p:
+        old_query = """    private func query(_ slot: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: slot]
+    }"""
+        new_query = old_query + """
+
+    // secrets 双写备份（chenhang748-ai 定制）：同账号凭证，换证书重签不丢。
+    private let mirrorLock = NSLock()
+    private var mirrorFile: URL {
+        PluginDirectories.data(pluginID).appendingPathComponent("secrets-mirror.json")
+    }
+    private func mirrorLoad() -> [String: String] {
+        mirrorLock.lock()
+        defer { mirrorLock.unlock() }
+        guard let data = try? Data(contentsOf: mirrorFile),
+              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return [:] }
+        return dict
+    }
+    private func mirrorSave(_ dict: [String: String]) {
+        mirrorLock.lock()
+        defer { mirrorLock.unlock() }
+        guard let data = try? JSONSerialization.data(withJSONObject: dict) else { return }
+        try? data.write(to: mirrorFile,
+                        options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }"""
+        if old_query not in p: raise SystemExit("找不到 PluginSecrets.query 锚点（secrets 备份）")
+        p = p.replace(old_query, new_query, 1)
+        old_get = """        let status = SecItemCopyMatching(q as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw Failure.keychain(status) }
+        return (result as? Data).flatMap { String(data: $0, encoding: .utf8) }"""
+        new_get = """        let status = SecItemCopyMatching(q as CFDictionary, &result)
+        if status == errSecItemNotFound { return mirrorLoad()[slot] }
+        guard status == errSecSuccess else { return mirrorLoad()[slot] }
+        let value = (result as? Data).flatMap { String(data: $0, encoding: .utf8) }
+        if let value {
+            var mirror = mirrorLoad()
+            if mirror[slot] != value { mirror[slot] = value; mirrorSave(mirror) }
+        }
+        return value"""
+        if old_get not in p: raise SystemExit("找不到 PluginSecrets.get 锚点（secrets 备份）")
+        p = p.replace(old_get, new_get, 1)
+        old_del = """        guard let value else {
+            let status = SecItemDelete(query(slot) as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.keychain(status) }
+            return
+        }"""
+        new_del = """        guard let value else {
+            var mirror = mirrorLoad()
+            mirror[slot] = nil
+            mirrorSave(mirror)
+            let status = SecItemDelete(query(slot) as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.keychain(status) }
+            return
+        }"""
+        if old_del not in p: raise SystemExit("找不到 PluginSecrets.set 删除锚点（secrets 备份）")
+        p = p.replace(old_del, new_del, 1)
+        old_set = """        guard status == errSecSuccess else { throw Failure.keychain(status) }
+    }"""
+        new_set = """        var mirror = mirrorLoad()
+        mirror[slot] = value
+        mirrorSave(mirror)
+        guard status == errSecSuccess else { throw Failure.keychain(status) }
+    }"""
+        if old_set not in p: raise SystemExit("找不到 PluginSecrets.set 写入锚点（secrets 备份）")
+        p = p.replace(old_set, new_set, 1)
+        old_clear = """    func clear() {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
+    }"""
+        new_clear = """    func clear() {
+        try? FileManager.default.removeItem(at: mirrorFile)
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
+    }"""
+        if old_clear not in p: raise SystemExit("找不到 PluginSecrets.clear 锚点（secrets 备份）")
+        p = p.replace(old_clear, new_clear, 1)
+        ps.write_text(p, encoding="utf-8")
+    print("  插件 secrets 沙盒双写备份已应用")
+
+    # 5) AccountStore：所有已保存账号都启动保活，续期凭证立刻落盘
+    ac = root / "Sources/Coda/Core/Storage/AccountStore.swift"
+    a = ac.read_text(encoding="utf-8")
+    if "sessionMaintenanceTasks" not in a:
+        old_decl = "    private var sessionMaintenance: Task<Void, Never>?"
+        new_decl = "    private var sessionMaintenanceTasks: [MusicProvider: Task<Void, Never>] = [:]"
+        if old_decl not in a: raise SystemExit("找不到 AccountStore 保活声明锚点（全账号保活）")
+        a = a.replace(old_decl, new_decl, 1)
+        old_cancel = """        sessionMaintenance?.cancel()
+        sessionMaintenance = nil"""
+        new_cancel = """        for task in sessionMaintenanceTasks.values { task.cancel() }
+        sessionMaintenanceTasks = [:]"""
+        if old_cancel not in a: raise SystemExit("找不到 AccountStore 保活取消锚点（全账号保活）")
+        a = a.replace(old_cancel, new_cancel, 1)
+        old_boot = "        guard hasAuthCookie else { applyProfile(nil, binding: nil); return }"
+        new_boot = """        startSessionMaintenance()
+        guard hasAuthCookie else { applyProfile(nil, binding: nil); return }"""
+        if old_boot not in a: raise SystemExit("找不到 AccountStore.bootstrap 锚点（全账号保活）")
+        a = a.replace(old_boot, new_boot, 1)
+        old_start = "        sessionMaintenance = platform.maintainSession { try? MusicAccountManager.shared.rememberCurrent() }\n"
+        if old_start not in a: raise SystemExit("找不到 AccountStore 保活启动锚点（全账号保活）")
+        a = a.replace(old_start, "", 1)
+        old_refresh = "    /// Refreshes the base platform and every other enabled one."
+        helper = """    /// 登录保活（chenhang748-ai 定制）：所有已保存账号（不只当前平台）都定期
+    /// 续期/保活，续期后的新凭证立刻落盘，避免过几天登录过期。
+    private func startSessionMaintenance() {
+        for task in sessionMaintenanceTasks.values { task.cancel() }
+        sessionMaintenanceTasks = [:]
+        MusicAccountManager.shared.restoreInactiveSessions()
+        var providers: [MusicProvider] = [provider]
+        for item in MusicAccountManager.shared.accounts where !providers.contains(item.provider) {
+            providers.append(item.provider)
+        }
+        for value in providers {
+            let platform = value.platform
+            guard platform.hasSession else { continue }
+            sessionMaintenanceTasks[value] = platform.maintainSession {
+                if value == AccountStore.shared.provider {
+                    try? MusicAccountManager.shared.rememberCurrent()
+                } else {
+                    MusicAccountManager.shared.syncLiveSession(of: value)
+                }
+            }
+        }
+        RunLog.info(.account, "登录保活已启动（\\(sessionMaintenanceTasks.count) 个平台）")
+    }
+
+"""
+        if old_refresh not in a: raise SystemExit("找不到 AccountStore.refreshLibrary 锚点（全账号保活）")
+        a = a.replace(old_refresh, helper + old_refresh, 1)
+        ac.write_text(a, encoding="utf-8")
+    print("  全账号登录保活已应用")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -422,6 +768,7 @@ def main() -> None:
     patch_v96_app(root)
     patch_foreground_resume(root)
     patch_one_tap_repair(root)
+    patch_phone_login_persistence(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(
