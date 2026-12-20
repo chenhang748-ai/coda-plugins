@@ -1280,7 +1280,7 @@ private struct MiyinWaveRhythm: View {
     patch(settings,
           '                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")',
           '''                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")
-                Text("皮肤版 v9 · 首页紧凑版")
+                Text("皮肤版 v10 · 简洁首页")
                     .font(.caption)
                     .foregroundStyle(.secondary)''',
           "皮肤版版本标记")
@@ -1343,6 +1343,46 @@ def patch_home_compact(root: pathlib.Path) -> None:
           "听歌模式卡缩小")
 
 
+def patch_home_simple(root: pathlib.Path) -> None:
+    """简洁版首页（用户确认效果图后彻底改）：只留问候+搜索、4 白卡、
+    一行精选、一行歌曲。听歌模式大网格/歌单/专辑/歌手分区从首页移除
+    （探索页与二级页仍可达），一屏看全、少下拉少横滑。"""
+    agg = root / "Sources/Coda/Features/Home/AggregateHomeView.swift"
+    patch(agg,
+          """        let sections = homes.flatMap { modules(of: $0, featured: featured) }
+        return (0...4).flatMap { group in sections.filter { $0.group == group } }""",
+          """        let sections = homes.flatMap { modules(of: $0, featured: featured) }
+        let ordered = (0...4).flatMap { group in sections.filter { $0.group == group } }
+        // 简洁版：首页只留第一行歌曲（及失败提示），其余分区收进探索/二级页。
+        var kept: [AggregateSection] = []
+        var keptSongs = false
+        for section in ordered {
+            switch section.content {
+            case .failure:
+                kept.append(section)
+            case .songs, .loading:
+                if !keptSongs { kept.append(section); keptSongs = true }
+            case .scenes, .playlists, .albums, .artists:
+                break
+            }
+        }
+        return kept""",
+          "简洁首页只留一行歌曲")
+    patch(agg,
+          '            Text("专属精选推荐")',
+          '            Text("为你精选")',
+          "精选标题简洁化")
+    patch(agg,
+          "                    ForEach(slots.prefix(min(visibleCount, 6))) { slot in",
+          "                    ForEach(slots.prefix(min(visibleCount, 3))) { slot in",
+          "精选一行三张")
+    home_layout = root / "Sources/Coda/Features/Home/HomeView.swift"
+    patch(home_layout,
+          "    static let sectionSpacing: CGFloat = 18",
+          "    static let sectionSpacing: CGFloat = 24",
+          "简洁首页分区留白")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -1368,6 +1408,7 @@ def main() -> None:
     patch_immersive_stage(root)
     patch_miyin_player(root)
     patch_home_compact(root)
+    patch_home_simple(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(

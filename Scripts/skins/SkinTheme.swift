@@ -115,9 +115,10 @@ struct SkinBackdrop: View {
     }
 }
 
-/// 借鉴弥音首页：时段问候 + 昵称 + 日期，打开就知道是给谁挑的歌。
+/// 简洁版首页（用户确认效果图）：问候+搜索入口、4 个白卡 2x2、一行精选、一行歌曲。
 struct SkinGreetingHeader: View {
     @ObservedObject private var accounts = MusicAccountManager.shared
+    @Environment(\.openDestination) private var openDestination
     private var greeting: String {
         switch Calendar.current.component(.hour, from: Date()) {
         case 5..<9: return "早上好"
@@ -132,31 +133,47 @@ struct SkinGreetingHeader: View {
         accounts.accounts.first { $0.id == accounts.currentID }?.nickname
             ?? accounts.accounts.first?.nickname
     }
-    private var dateText: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日 EEEE"
-        return f.string(from: Date())
-    }
     var body: some View {
-        // 紧凑版：问候与日期一行，不占纵向空间。
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(nickname.map { "\(greeting) · \($0)" } ?? greeting)
-                .font(.system(size: 18, weight: .bold))
-                .lineLimit(1)
-            Text(dateText)
-                .font(.system(size: 12))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Text(String((nickname ?? "歌").prefix(1)))
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(LinearGradient(colors: SkinStore.shared.current.gradient,
+                                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(nickname.map { "\(greeting)，\($0)" } ?? greeting)
+                        .font(.system(size: 19, weight: .bold)).lineLimit(1)
+                    Text("今天想听点什么？")
+                        .font(.system(size: 13)).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            Button { openDestination(.sidebar(.search)) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                    Text("搜索歌曲、歌手、专辑、歌单").lineLimit(1)
+                    Spacer()
+                }
+                .font(.system(size: 14))
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(Color.white.opacity(0.75),
+                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            }
+            .buttonStyle(.pressable)
+            .accessibilityLabel("搜索")
+            .aboveHorizontalScroller()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.Layout.contentInset)
-        .accessibilityElement(children: .combine)
     }
 }
 
-/// v3：首页/探索顶部「爱听直达」——我的喜欢一键播、每日推荐、最近播放、排行榜
-/// 借鉴弥音整套：私人电台一键播、每日卡带日期、听歌档案、新歌速递。
+/// 简洁版：只留 4 个白卡入口 2x2，彩色大卡堆叠删掉。
 struct SkinQuickRow: View {
     @ObservedObject private var mode = AggregateMode.shared
     @Environment(\.openDestination) private var openDestination
@@ -169,72 +186,68 @@ struct SkinQuickRow: View {
         return nil
     }
     var body: some View {
-        // 紧凑版：4x2 小格一屏看全，不再横滑找入口。
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4),
-                  spacing: 10) {
-                if let liked {
-                    quickCard(icon: "heart.fill", title: "我的喜欢",
-                              subtitle: "\(liked.provider.shortName) · \(liked.playlist.trackCount) 首",
-                              play: { CoverFlowPlayback.shared.play(.playlist(liked.playlist.id, name: liked.playlist.name)) },
-                              open: { openDestination(.playlist(liked.playlist.id)) })
-                }
-                quickCard(icon: "calendar", title: "每日推荐", subtitle: "\(Self.todayText) · 今天为你挑的",
-                          play: nil, open: { openDestination(.daily) })
-                if let fmProvider = mode.providers.first {
-                    quickCard(icon: "radio", title: "私人电台", subtitle: "按你的口味一首接一首",
-                              play: { PlayerService.shared.startFM(provider: fmProvider) },
-                              open: { PlayerService.shared.startFM(provider: fmProvider) })
-                }
-                quickCard(icon: "clock.arrow.circlepath", title: "最近播放", subtitle: "接着听",
-                          play: nil, open: { openDestination(.recents) })
-                quickCard(icon: "chart.bar.fill", title: "排行榜", subtitle: "大家都在听",
-                          play: nil, open: { openDestination(.toplists) })
-                quickCard(icon: "sparkles", title: "新歌速递", subtitle: "刚上架的新专辑",
-                          play: nil, open: { openDestination(.newAlbums) })
-                quickCard(icon: "chart.pie.fill", title: "听歌档案", subtitle: "看看你最近爱听啥",
-                          play: nil, open: { openDestination(.listeningReport) })
-                quickCard(icon: "star.fill", title: "我的收藏", subtitle: "收藏的专辑歌单",
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                  spacing: 12) {
+            if let liked {
+                whiteCard(icon: "heart.fill", title: "我的喜欢",
+                          subtitle: "\(liked.playlist.trackCount) 首",
+                          play: { CoverFlowPlayback.shared.play(.playlist(liked.playlist.id, name: liked.playlist.name)) },
+                          open: { openDestination(.playlist(liked.playlist.id)) })
+            } else {
+                whiteCard(icon: "heart.fill", title: "我的喜欢", subtitle: "登录后同步",
                           play: nil, open: { openDestination(.collections) })
+            }
+            whiteCard(icon: "calendar", title: "每日推荐", subtitle: "今天为你挑的",
+                      play: nil, open: { openDestination(.daily) })
+            if let fmProvider = mode.providers.first {
+                whiteCard(icon: "radio", title: "私人电台", subtitle: "一首接一首",
+                          play: { PlayerService.shared.startFM(provider: fmProvider) },
+                          open: { PlayerService.shared.startFM(provider: fmProvider) })
+            } else {
+                whiteCard(icon: "radio", title: "私人电台", subtitle: "按你的口味",
+                          play: nil, open: { openDestination(.daily) })
+            }
+            whiteCard(icon: "clock.arrow.circlepath", title: "最近播放", subtitle: "接着听",
+                      play: nil, open: { openDestination(.recents) })
         }
         .padding(.horizontal, Theme.Layout.contentInset)
-        .padding(.vertical, 2)
     }
-    private static var todayText: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日"
-        return f.string(from: Date())
-    }
-    private func quickCard(icon: String, title: String, subtitle: String,
+    private func whiteCard(icon: String, title: String, subtitle: String,
                            play: (() -> Void)?, open: @escaping () -> Void) -> some View {
         let skin = SkinStore.shared.current
-        // 小格：图标+标题居中，副标题只作无障碍说明，不占版面。
         return ZStack(alignment: .topTrailing) {
             Button(action: open) {
-                VStack(spacing: 5) {
-                    Image(systemName: icon).font(.system(size: 18, weight: .semibold))
-                    Text(title).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: icon)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(skin.accent)
+                        .frame(width: 36, height: 36)
+                        .background(skin.accent.opacity(0.14),
+                                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(.primary)
+                        Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 60)
-                .background(LinearGradient(colors: skin.gradient, startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(Color.white.opacity(0.82),
+                            in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
             .buttonStyle(.pressable)
             .accessibilityLabel("\(title)，\(subtitle)")
             if let play {
                 Button(action: play) {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(skin.accent)
-                        .frame(width: 22, height: 22)
-                        .background(.white, in: Circle())
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(skin.accent, in: Circle())
                         .contentShape(Circle())
                 }
                 .buttonStyle(.pressable)
-                .padding(5)
+                .padding(10)
                 .accessibilityLabel("播放\(title)")
             }
         }
