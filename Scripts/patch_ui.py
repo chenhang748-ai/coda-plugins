@@ -1280,7 +1280,7 @@ private struct MiyinWaveRhythm: View {
     patch(settings,
           '                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")',
           '''                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")
-                Text("皮肤版 v11 · 整体简洁")
+                Text("皮肤版 v12 · 各板块简洁")
                     .font(.caption)
                     .foregroundStyle(.secondary)''',
           "皮肤版版本标记")
@@ -1472,6 +1472,34 @@ def patch_simple_all(root: pathlib.Path) -> None:
           "歌单页头部留白收紧")
 
 
+def patch_distinct_simple(root: pathlib.Path) -> None:
+    """各板块特点 distinct 但简洁（用户确认效果图）：首页问候搜索4白卡（已有），
+    探索=搜索+热词+排行榜只留2个分类，音乐库=个人收藏每平台限6，
+    播放页=沉浸大封面（已有）。一屏主要内容，少下拉少横滑。"""
+    shelves = root / "Sources/Coda/Features/Explore/ExploreShelves.swift"
+    patch(shelves, "ForEach(catalog.categories) { category in",
+          "ForEach(Array(catalog.categories.prefix(2))) { category in",
+          "探索只留两个分类少下拉")
+    patch(shelves,
+          "HomeCoverShelf(items: Array(model.items.prefix(9)), loading: pageLoading, cardWidth: cardWidth, rows: 1) { item in",
+          "HomeCoverShelf(items: Array(model.items.prefix(6)), loading: pageLoading, cardWidth: cardWidth, rows: 1) { item in",
+          "探索分类六张少横滑")
+    library = root / "Sources/Coda/Features/Shared/AggregateLibrarySections.swift"
+    patch(library,
+          "HomeCoverShelf(items: entries, cardWidth: Theme.Layout.cardSize, rows: 1) { entry in",
+          "HomeCoverShelf(items: Array(entries.prefix(6)), cardWidth: Theme.Layout.cardSize, rows: 1) { entry in",
+          "音乐库每平台六张少横滑")
+    patch(library,
+          "HomeCoverShelf(items: Array(collections.albums.prefix(9)), cardWidth: Theme.Layout.cardSize, rows: 1) { album in",
+          "HomeCoverShelf(items: Array(collections.albums.prefix(6)), cardWidth: Theme.Layout.cardSize, rows: 1) { album in",
+          "收藏专辑六张少横滑")
+    agg = root / "Sources/Coda/Features/Home/AggregateHomeView.swift"
+    patch(agg,
+          "MusicTrackPanel(tracks: Array(tracks.prefix(9)), scrollsHorizontally: true,",
+          "MusicTrackPanel(tracks: Array(tracks.prefix(5)), scrollsHorizontally: true,",
+          "首页歌曲五行一屏看全")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -1499,6 +1527,7 @@ def main() -> None:
     patch_home_compact(root)
     patch_home_simple(root)
     patch_simple_all(root)
+    patch_distinct_simple(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(
