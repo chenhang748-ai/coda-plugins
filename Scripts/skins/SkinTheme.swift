@@ -139,13 +139,15 @@ struct SkinGreetingHeader: View {
         return f.string(from: Date())
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        // 紧凑版：问候与日期一行，不占纵向空间。
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(nickname.map { "\(greeting) · \($0)" } ?? greeting)
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .lineLimit(1)
             Text(dateText)
-                .font(.system(size: 13))
+                .font(.system(size: 12))
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.Layout.contentInset)
@@ -167,8 +169,9 @@ struct SkinQuickRow: View {
         return nil
     }
     var body: some View {
-        ScenePreservingScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
+        // 紧凑版：4x2 小格一屏看全，不再横滑找入口。
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4),
+                  spacing: 10) {
                 if let liked {
                     quickCard(icon: "heart.fill", title: "我的喜欢",
                               subtitle: "\(liked.provider.shortName) · \(liked.playlist.trackCount) 首",
@@ -192,10 +195,9 @@ struct SkinQuickRow: View {
                           play: nil, open: { openDestination(.listeningReport) })
                 quickCard(icon: "star.fill", title: "我的收藏", subtitle: "收藏的专辑歌单",
                           play: nil, open: { openDestination(.collections) })
-            }
-            .padding(.horizontal, Theme.Layout.contentInset)
-            .padding(.vertical, 6)
         }
+        .padding(.horizontal, Theme.Layout.contentInset)
+        .padding(.vertical, 2)
     }
     private static var todayText: String {
         let f = DateFormatter()
@@ -206,32 +208,33 @@ struct SkinQuickRow: View {
     private func quickCard(icon: String, title: String, subtitle: String,
                            play: (() -> Void)?, open: @escaping () -> Void) -> some View {
         let skin = SkinStore.shared.current
-        return ZStack(alignment: .bottomTrailing) {
+        // 小格：图标+标题居中，副标题只作无障碍说明，不占版面。
+        return ZStack(alignment: .topTrailing) {
             Button(action: open) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Image(systemName: icon).font(.system(size: 17, weight: .semibold))
-                    Text(title).font(.system(size: 15, weight: .bold)).lineLimit(1)
-                    Text(subtitle).font(.system(size: 12)).opacity(0.85).lineLimit(1)
+                VStack(spacing: 5) {
+                    Image(systemName: icon).font(.system(size: 18, weight: .semibold))
+                    Text(title).font(.system(size: 13, weight: .bold)).lineLimit(1)
                 }
                 .foregroundStyle(.white)
-                .frame(width: 118, height: 74, alignment: .leading)
-                .padding(12)
+                .frame(maxWidth: .infinity)
+                .frame(height: 60)
                 .background(LinearGradient(colors: skin.gradient, startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: skin.panelRadius, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: skin.panelRadius, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(.pressable)
+            .accessibilityLabel("\(title)，\(subtitle)")
             if let play {
                 Button(action: play) {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(skin.accent)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 22, height: 22)
                         .background(.white, in: Circle())
                         .contentShape(Circle())
                 }
                 .buttonStyle(.pressable)
-                .padding(10)
+                .padding(5)
                 .accessibilityLabel("播放\(title)")
             }
         }

@@ -227,9 +227,9 @@ if "SkinGreetingHeader" not in _home.read_text():
     patch("Sources/Coda/Features/Home/AggregateHomeView.swift", [
     ("""                        AggregateFeaturedRow(slots: slots, resetKey: providerKey)""",
      """                        SkinGreetingHeader()
-                            .pageSection(kind: "home-greeting", estimatedHeight: 52)
+                            .pageSection(kind: "home-greeting", estimatedHeight: 34)
                         SkinQuickRow()
-                            .pageSection(kind: "home-quick", estimatedHeight: 104)
+                            .pageSection(kind: "home-quick", estimatedHeight: 142)
                         AggregateFeaturedRow(slots: slots, resetKey: providerKey)"""),
 ])
 # 8b. 歌单卡平台标识：徽章带平台名，标题下加平台行

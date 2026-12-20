@@ -1254,14 +1254,14 @@ private struct MiyinWaveRhythm: View {
                                   size: 54 * glyphScale, width: width / 5, height: height,""",
           "弥音大播放键")
 
-    # 首页留白：专属精选大卡缩小（250x334 -> 196x262），预估高度同步
+    # 首页紧凑：专属精选大卡缩小（250x334 -> 124x166，一屏看全），预估高度同步
     card = root / "Sources/Coda/Features/Home/FeaturedCard.swift"
-    patch(card, "    static let width: CGFloat = 250", "    static let width: CGFloat = 196", "精选卡缩小宽")
-    patch(card, "    static let height: CGFloat = 334", "    static let height: CGFloat = 262", "精选卡缩小高")
+    patch(card, "    static let width: CGFloat = 250", "    static let width: CGFloat = 124", "精选卡缩小宽")
+    patch(card, "    static let height: CGFloat = 334", "    static let height: CGFloat = 166", "精选卡缩小高")
     home = root / "Sources/Coda/Features/Home/AggregateHomeView.swift"
     patch(home,
           '                            .pageSection(kind: "home-featured", estimatedHeight: 380)',
-          '                            .pageSection(kind: "home-featured", estimatedHeight: 312)',
+          '                            .pageSection(kind: "home-featured", estimatedHeight: 212)',
           "精选区预估高度")
 
     # v7 真机无变化排查：补丁在包内、源码正确，但每版同为 0.1.7 (110)，
@@ -1280,10 +1280,67 @@ private struct MiyinWaveRhythm: View {
     patch(settings,
           '                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")',
           '''                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")
-                Text("皮肤版 v8 · 弥音播放页")
+                Text("皮肤版 v9 · 首页紧凑版")
                     .font(.caption)
                     .foregroundStyle(.secondary)''',
           "皮肤版版本标记")
+
+
+def patch_home_compact(root: pathlib.Path) -> None:
+    """首页紧凑化（用户反馈：不要太拥挤，现在要往下拉很多、左右拉很多）。
+    一屏看全主要内容：分区间距收紧、精选卡限量、听歌模式 4 行改 2 行小卡、
+    歌单/专辑货架 2 行大卡改 1 行小卡、歌曲/歌手横滑行限量，
+    更多内容点分区标题进二级页。问候一行化与直达 4x2 小格在 SkinTheme.swift。"""
+    home_layout = root / "Sources/Coda/Features/Home/HomeView.swift"
+    patch(home_layout,
+          "    static let sectionSpacing = Theme.Spacing.discoverySection",
+          "    static let sectionSpacing: CGFloat = 18",
+          "首页分区间距收紧")
+    patch(home_layout,
+          "    static let headerSpacing = Theme.Spacing.component",
+          "    static let headerSpacing = Theme.Spacing.small",
+          "首页标题间距收紧")
+    patch(home_layout,
+          "    static let coverSize: CGFloat = Theme.Layout.cardSize",
+          "    static let coverSize: CGFloat = 112",
+          "首页封面卡小而整齐")
+
+    agg = root / "Sources/Coda/Features/Home/AggregateHomeView.swift"
+    patch(agg,
+          "                                .pageSection(kind: section.kind, estimatedHeight: 260)",
+          "                                .pageSection(kind: section.kind, estimatedHeight: 200)",
+          "首页分区预估高度")
+    patch(agg,
+          "                    ForEach(slots.prefix(visibleCount)) { slot in",
+          "                    ForEach(slots.prefix(min(visibleCount, 6))) { slot in",
+          "精选卡限量少横滑")
+    patch(agg,
+          "            HomeCoverShelf(items: playlists, cardWidth: HomeLayout.coverSize) { playlist in",
+          "            HomeCoverShelf(items: Array(playlists.prefix(9)), cardWidth: HomeLayout.coverSize, rows: 1) { playlist in",
+          "歌单货架一行小卡限量")
+    patch(agg,
+          "            HomeCoverShelf(items: albums, cardWidth: HomeLayout.coverSize) { album in",
+          "            HomeCoverShelf(items: Array(albums.prefix(9)), cardWidth: HomeLayout.coverSize, rows: 1) { album in",
+          "专辑货架一行小卡限量")
+    patch(agg,
+          "                ForEach(artists.prefix(visibleCount)) { artist in",
+          "                ForEach(artists.prefix(min(visibleCount, 9))) { artist in",
+          "歌手行限量少横滑")
+    patch(agg,
+          "            MusicTrackPanel(tracks: tracks, scrollsHorizontally: true,",
+          "            MusicTrackPanel(tracks: Array(tracks.prefix(9)), scrollsHorizontally: true,",
+          "歌曲行限量少横滑")
+
+    scenes = root / "Sources/Coda/Features/Home/QishuiScenesModule.swift"
+    patch(scenes,
+          "    private static let rows = 4",
+          "    private static let rows = 2",
+          "听歌模式两行")
+    mode_card = root / "Sources/Coda/Features/Home/ListeningModeCard.swift"
+    patch(mode_card,
+          "    static let side: CGFloat = 104",
+          "    static let side: CGFloat = 88",
+          "听歌模式卡缩小")
 
 
 def main() -> None:
@@ -1310,6 +1367,7 @@ def main() -> None:
     patch_login_fallback(root)
     patch_immersive_stage(root)
     patch_miyin_player(root)
+    patch_home_compact(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(
