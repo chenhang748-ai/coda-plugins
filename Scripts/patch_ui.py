@@ -951,7 +951,7 @@ def patch_immersive_stage(root: pathlib.Path) -> None:
                     ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in
                         Button { player.playTrack(track) } label: {
                             VStack(spacing: 6) {
-                                CachedAsyncImage(url: track.album.picUrl.flatMap { URL(string: $0) }?.resizedImageURL(256)) { Color.white.opacity(0.08) }
+                                CachedAsyncImage(url: track.album.picUrl?.resizedImageURL(256)) { Color.white.opacity(0.08) }
                                     .aspectRatio(1, contentMode: .fill)
                                     .frame(width: 104, height: 104)
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
