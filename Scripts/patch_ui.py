@@ -1264,6 +1264,27 @@ private struct MiyinWaveRhythm: View {
           '                            .pageSection(kind: "home-featured", estimatedHeight: 312)',
           "精选区预估高度")
 
+    # v7 真机无变化排查：补丁在包内、源码正确，但每版同为 0.1.7 (110)，
+    # 覆盖安装无法区分且可能未替换。修法：构建号递增（codemagic.yaml）、
+    # 迁移改到 App 启动时执行（不依赖播放页 onAppear）、设置页加可见版本标记。
+    app = root / "Sources/iOS&iPadOS/CodaIOSApp.swift"
+    patch(app,
+          "        RunLog.recordLaunch()",
+          """        if !UserDefaults.standard.bool(forKey: "player.miyinLayoutV2") {
+            UserDefaults.standard.set(false, forKey: "player.singleColumnLyricsVisible")
+            UserDefaults.standard.set(true, forKey: "player.miyinLayoutV2")
+        }
+        RunLog.recordLaunch()""",
+          "弥音布局启动迁移V2")
+    settings = root / "Sources/Coda/Features/Pages/SettingsView.swift"
+    patch(settings,
+          '                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")',
+          '''                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")
+                Text("皮肤版 v8 · 弥音播放页")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)''',
+          "皮肤版版本标记")
+
 
 def main() -> None:
     if len(sys.argv) < 2:
