@@ -1280,7 +1280,7 @@ private struct MiyinWaveRhythm: View {
     patch(settings,
           '                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")',
           '''                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")
-                Text("皮肤版 v13 · 探索闪退修复")
+                Text("皮肤版 v14 · 全面闪退审计修复")
                     .font(.caption)
                     .foregroundStyle(.secondary)''',
           "皮肤版版本标记")
@@ -1500,6 +1500,132 @@ def patch_distinct_simple(root: pathlib.Path) -> None:
           "首页歌曲五行一屏看全")
 
 
+def patch_crash_audit(root: pathlib.Path) -> None:
+    """全面闪退审计（用户：不止探索一处，交付前检查清楚）。
+    同类风险全查：截断货架+分页哨兵、空页/同游标无限拉页、显示截断但
+    itemCount 未截断致哨兵常驻、重复 ID、rows=0 除零、空歌曲负高度。"""
+    # 1) 通用哨兵防护：同一 count+revision 只拉一次；连续两次拉页无增长
+    #    （空页/全重复/显示被截断）就停，直到数据真增长或换货架。
+    paging = root / "Sources/Coda/Features/Shared/HorizontalPagingScrollView.swift"
+    patch(paging,
+          """    @State private var nearEnd = false
+    @State private var coordinateSpace = UUID()""",
+          """    @State private var nearEnd = false
+    @State private var coordinateSpace = UUID()
+    // 闪退审计：哨兵常驻视口时（截断货架/空页）禁止无限 loadMore。
+    @State private var lastRemoteAttempt: String?
+    @State private var attemptsWithoutGrowth = 0
+    @State private var countAtLastAttempt = -1""",
+          "分页哨兵防死循环状态")
+    patch(paging,
+          """            nearEnd = false
+        }""",
+          """            nearEnd = false
+            lastRemoteAttempt = nil
+            attemptsWithoutGrowth = 0
+            countAtLastAttempt = -1
+        }""",
+          "分页哨兵换货架重置")
+    patch(paging,
+          """            if paginatesLocally, window.visibleCount(total: itemCount) < itemCount {
+                window.advance(total: itemCount)
+            } else if loading.hasMore, !loading.isLoading, loading.error == nil {
+                await loading.loadMore?()
+            }""",
+          """            if paginatesLocally, window.visibleCount(total: itemCount) < itemCount {
+                window.advance(total: itemCount)
+            } else if loading.hasMore, !loading.isLoading, loading.error == nil {
+                let attempt = "\\(itemCount)|\\(loading.revision)"
+                guard attempt != lastRemoteAttempt else { return }
+                if itemCount == countAtLastAttempt {
+                    attemptsWithoutGrowth += 1
+                    guard attemptsWithoutGrowth <= 2 else { return }
+                } else {
+                    attemptsWithoutGrowth = 0
+                }
+                lastRemoteAttempt = attempt
+                countAtLastAttempt = itemCount
+                await loading.loadMore?()
+            }""",
+          "分页哨兵无增长熔断")
+
+    # 2) 探索分类模型：空页或游标没前进就终止该平台，防二级页 onAppear 死循环。
+    explore_model = root / "Sources/Coda/Features/Explore/AggregateExplore.swift"
+    patch(explore_model,
+          "            await withTaskGroup(of: (Key, Result<ExplorePage, Error>).self) { group in",
+          "            await withTaskGroup(of: (Key, ExploreCursor, Result<ExplorePage, Error>).self) { group in",
+          "探索分页带回游标")
+    patch(explore_model,
+          """                        do { return (key, .success(try await fetch(key.source, cursor))) }
+                        catch { return (key, .failure(error)) }""",
+          """                        do { return (key, cursor, .success(try await fetch(key.source, cursor))) }
+                        catch { return (key, cursor, .failure(error)) }""",
+          "探索分页结果带游标")
+    patch(explore_model,
+          "                for await (key, result) in group {",
+          "                for await (key, cursor, result) in group {",
+          "探索分页解包游标")
+    patch(explore_model,
+          """                        rounds[round][key] = page.playlists
+                        states[key]?.next = page.next""",
+          """                        rounds[round][key] = page.playlists
+                        // 空页/游标原地不动 = 没有下一页，防无限拉页闪退。
+                        states[key]?.next = (page.playlists.isEmpty || page.next == cursor) ? nil : page.next""",
+          "探索空页终止分页")
+    # rounds 越界防护：refresh 并发重置后旧 run 的 round 可能不存在。
+    patch(explore_model,
+          "                        rounds[round][key] = page.playlists",
+          "                        if rounds.indices.contains(round) { rounds[round][key] = page.playlists }",
+          "探索 rounds 越界防护")
+
+    # 3) 显示截断但 itemCount 未截断：哨兵常驻、本地窗口空转。itemCount 同步截断。
+    agg = root / "Sources/Coda/Features/Home/AggregateHomeView.swift"
+    patch(agg,
+          "            HorizontalPagingScrollView(itemCount: slots.count, resetKey: resetKey,",
+          "            HorizontalPagingScrollView(itemCount: min(slots.count, 3), resetKey: resetKey,",
+          "精选货架计数同步截断")
+    patch(agg,
+          "            ProfileDetailCoverShelf(itemCount: artists.count, resetKey: artists.first?.id,",
+          "            ProfileDetailCoverShelf(itemCount: min(artists.count, 9), resetKey: artists.first?.id,",
+          "歌手货架计数同步截断")
+
+    # 4) HomeCoverShelf rows 防除零/负数。
+    shelf = root / "Sources/Coda/Features/Home/HomeCoverShelf.swift"
+    patch(shelf,
+          "                ForEach(0..<((visibleCount + rows - 1) / rows), id: \\.self) { column in",
+          "                ForEach(0..<((visibleCount + max(1, rows) - 1) / max(1, rows)), id: \\.self) { column in",
+          "货架 rows 防除零")
+    patch(shelf,
+          "                        ForEach(column * rows..<min(column * rows + rows, visibleCount), id: \\.self) { card(items[$0]) }",
+          "                        ForEach(column * max(1, rows)..<min(column * max(1, rows) + max(1, rows), visibleCount), id: \\.self) { card(items[$0]) }",
+          "货架 rows 越界防护")
+
+    # 5) 排行榜预览重复歌曲 ID：ForEach 改偏移 ID，防 SwiftUI 重复 ID 崩溃。
+    home_view = root / "Sources/Coda/Features/Home/HomeView.swift"
+    patch(home_view,
+          "                    ForEach(Array(tracks.prefix(5).enumerated()), id: \\.element.id) { index, track in",
+          "                    ForEach(Array(tracks.prefix(5).enumerated()), id: \\.offset) { index, track in",
+          "排行榜重复 ID 防护")
+
+    # 6) 音乐库歌单去重：同平台重复歌单致 CardGrid/货架重复 ID。
+    library = root / "Sources/Coda/Features/Shared/AggregateLibrarySections.swift"
+    patch(library,
+          """        let rest = all.filter { !isLiked($0) }
+        return all.filter(isLiked) + rest.filter { isCreated($0, on: provider) } + rest.filter { !isCreated($0, on: provider) }""",
+          """        let rest = all.filter { !isLiked($0) }
+        let ordered = all.filter(isLiked) + rest.filter { isCreated($0, on: provider) } + rest.filter { !isCreated($0, on: provider) }
+        var seen = Set<Int>()
+        return ordered.filter { seen.insert($0.id).inserted }""",
+          "音乐库歌单去重防重复 ID")
+
+    # 7) 空歌曲横滑面板负高度防护。
+    panel = root / "Sources/Coda/Features/Shared/TrackListScrollView.swift"
+    patch(panel,
+          "        let totalHeight = CGFloat(rows) * rowHeight + CGFloat(max(0, rows - 1)) + 2 * panelInset",
+          "        let totalHeight = max(0, CGFloat(rows) * rowHeight + CGFloat(max(0, rows - 1)) + 2 * panelInset)",
+          "歌曲面板负高度防护")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -1528,6 +1654,7 @@ def main() -> None:
     patch_home_simple(root)
     patch_simple_all(root)
     patch_distinct_simple(root)
+    patch_crash_audit(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(

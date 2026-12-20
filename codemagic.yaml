@@ -17,7 +17,7 @@ workflows:
       vars:
         CODA_TAG: v0.1.7
         CODA_VERSION: "0.1.7"
-        CODA_BUILD: "125"
+        CODA_BUILD: "126"
     scripts:
       - name: 环境准备
         script: |
