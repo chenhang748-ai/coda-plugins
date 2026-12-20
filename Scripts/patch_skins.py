@@ -221,10 +221,14 @@ patch("Sources/Coda/Features/Pages/SearchView.swift", [
                     ExploreShelves()
                 }"""),
 ])
-# 首页顶部加爱听直达（精选推荐之前）
-patch("Sources/Coda/Features/Home/AggregateHomeView.swift", [
+# 首页顶部加爱听直达（精选推荐之前）；锚点插入后仍存在，二次运行靠守卫防重复
+_home = src / "Sources/Coda/Features/Home/AggregateHomeView.swift"
+if "SkinGreetingHeader" not in _home.read_text():
+    patch("Sources/Coda/Features/Home/AggregateHomeView.swift", [
     ("""                        AggregateFeaturedRow(slots: slots, resetKey: providerKey)""",
-     """                        SkinQuickRow()
+     """                        SkinGreetingHeader()
+                            .pageSection(kind: "home-greeting", estimatedHeight: 56)
+                        SkinQuickRow()
                             .pageSection(kind: "home-quick", estimatedHeight: 120)
                         AggregateFeaturedRow(slots: slots, resetKey: providerKey)"""),
 ])

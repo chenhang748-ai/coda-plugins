@@ -115,7 +115,46 @@ struct SkinBackdrop: View {
     }
 }
 
+/// 借鉴弥音首页：时段问候 + 昵称 + 日期，打开就知道是给谁挑的歌。
+struct SkinGreetingHeader: View {
+    @ObservedObject private var accounts = MusicAccountManager.shared
+    private var greeting: String {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 5..<9: return "早上好"
+        case 9..<12: return "上午好"
+        case 12..<14: return "中午好"
+        case 14..<18: return "下午好"
+        case 18..<23: return "晚上好"
+        default: return "夜深了"
+        }
+    }
+    private var nickname: String? {
+        accounts.accounts.first { $0.id == accounts.currentID }?.nickname
+            ?? accounts.accounts.first?.nickname
+    }
+    private var dateText: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "M月d日 EEEE"
+        return f.string(from: Date())
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(nickname.map { "\(greeting) · \($0)" } ?? greeting)
+                .font(.system(size: 22, weight: .bold))
+                .lineLimit(1)
+            Text(dateText)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.Layout.contentInset)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// v3：首页/探索顶部「爱听直达」——我的喜欢一键播、每日推荐、最近播放、排行榜
+/// 借鉴弥音整套：私人电台一键播、每日卡带日期、听歌档案、新歌速递。
 struct SkinQuickRow: View {
     @ObservedObject private var mode = AggregateMode.shared
     @Environment(\.openDestination) private var openDestination
@@ -136,18 +175,33 @@ struct SkinQuickRow: View {
                               play: { CoverFlowPlayback.shared.play(.playlist(liked.playlist.id, name: liked.playlist.name)) },
                               open: { openDestination(.playlist(liked.playlist.id)) })
                 }
-                quickCard(icon: "calendar", title: "每日推荐", subtitle: "今天为你挑的",
+                quickCard(icon: "calendar", title: "每日推荐", subtitle: "\(Self.todayText) · 今天为你挑的",
                           play: nil, open: { openDestination(.daily) })
+                if let fmProvider = mode.providers.first {
+                    quickCard(icon: "radio", title: "私人电台", subtitle: "按你的口味一首接一首",
+                              play: { PlayerService.shared.startFM(provider: fmProvider) },
+                              open: { PlayerService.shared.startFM(provider: fmProvider) })
+                }
                 quickCard(icon: "clock.arrow.circlepath", title: "最近播放", subtitle: "接着听",
                           play: nil, open: { openDestination(.recents) })
                 quickCard(icon: "chart.bar.fill", title: "排行榜", subtitle: "大家都在听",
                           play: nil, open: { openDestination(.toplists) })
+                quickCard(icon: "sparkles", title: "新歌速递", subtitle: "刚上架的新专辑",
+                          play: nil, open: { openDestination(.newAlbums) })
+                quickCard(icon: "chart.pie.fill", title: "听歌档案", subtitle: "看看你最近爱听啥",
+                          play: nil, open: { openDestination(.listeningReport) })
                 quickCard(icon: "star.fill", title: "我的收藏", subtitle: "收藏的专辑歌单",
                           play: nil, open: { openDestination(.collections) })
             }
             .padding(.horizontal, Theme.Layout.contentInset)
             .padding(.vertical, 2)
         }
+    }
+    private static var todayText: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "M月d日"
+        return f.string(from: Date())
     }
     private func quickCard(icon: String, title: String, subtitle: String,
                            play: (() -> Void)?, open: @escaping () -> Void) -> some View {

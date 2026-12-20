@@ -982,6 +982,96 @@ def patch_immersive_stage(root: pathlib.Path) -> None:
           "沉浸台四种模式")
 
 
+def patch_login_fallback(root: pathlib.Path) -> None:
+    """短信登录被平台风控拦截（如网易云 -462）时自动降级。
+
+    实情：验证码能发、输码登录被 -462 拦，是网易云服务端风控，插件请求
+    本身是正常登录接口（web 表单 + pc 设备标识），宿主/插件改请求头也过不去
+    ——弥音同样靠官方网页登录避开 -462。宿主能做的是降级体验：
+    ①短信被风控拦时，表单上直接出「改用网页登录」大按钮，一键切过去，
+    不用用户自己找分段控件；②记住该平台上次能用的登录方式，下次打开
+    直接停在网页登录，不再先撞一次风控。用户手动切换方式也会被记住。"""
+    # 1) PlatformQRLogin：风控拦截标记
+    qr = root / "Sources/Coda/Core/API/Shared/Platform/PlatformQRLogin.swift"
+    patch(qr,
+          "    @Published var codeSent = false",
+          """    @Published var codeSent = false
+    /// 短信登录被平台风控拦截（如网易云 -462）：表单据此出降级按钮。
+    @Published var smsBlocked = false""",
+          "短信风控拦截标记")
+
+    # 2) PlatformLoginSession：识别风控、记住方式、下次默认
+    ls = root / "Sources/Coda/Features/Shared/PlatformLoginSession.swift"
+    t = ls.read_text(encoding="utf-8")
+    if "smsBlocked" not in t:
+        old_login = """        if login.phone.isEmpty, let saved = UserDefaults.standard.string(forKey: "coda.login.phone") {
+            login.phone = saved
+        }"""
+        new_login = old_login + """
+        // 上次这个平台短信被风控拦过（或用户手动选过别的方式）：直接停在那方式，
+        // 不再先撞一次风控（chenhang748-ai 定制）。
+        if let saved = UserDefaults.standard.string(forKey: "coda.login.method.\\(provider.rawValue)"),
+           let preferred = PlatformQRLogin.Method(rawValue: saved),
+           login.methods.contains(preferred) {
+            login.method = preferred
+        }"""
+        if old_login not in t: raise SystemExit("找不到 PlatformLoginSession.login 锚点（登录降级）")
+        t = t.replace(old_login, new_login, 1)
+        old_select = """        stopRunner()
+        login.cancelForm()
+        login.message = nil
+        login.method = method"""
+        new_select = """        stopRunner()
+        login.cancelForm()
+        login.message = nil
+        login.method = method
+        if let provider = attempt?.provider {
+            UserDefaults.standard.set(method.rawValue, forKey: "coda.login.method.\\(provider.rawValue)")
+        }"""
+        if old_select not in t: raise SystemExit("找不到 PlatformLoginSession.select 锚点（登录降级）")
+        t = t.replace(old_select, new_select, 1)
+        old_catch = """                if !Task.isCancelled {
+                    RunLog.error(.account, "\\(provider.name) 登录失败（\\(login.method.rawValue)）：\\(RunLog.describe(error))")
+                    Self.report(error.localizedDescription, on: login)
+                }"""
+        new_catch = """                if !Task.isCancelled {
+                    RunLog.error(.account, "\\(provider.name) 登录失败（\\(login.method.rawValue)）：\\(RunLog.describe(error))")
+                    let text = error.localizedDescription
+                    if login.method == .sms,
+                       text.contains("风控") || text.contains("-462") || text.contains("-460") {
+                        // 短信被平台风控拦截：标记降级，并记住该平台改用网页/扫码，
+                        // 下次打开直接停在能用的方式上。
+                        login.smsBlocked = true
+                        let fallback: PlatformQRLogin.Method = login.methods.contains(.web) ? .web : .qr
+                        UserDefaults.standard.set(fallback.rawValue,
+                                                  forKey: "coda.login.method.\\(provider.rawValue)")
+                    }
+                    Self.report(text, on: login)
+                }"""
+        if old_catch not in t: raise SystemExit("找不到 PlatformLoginSession.launch 锚点（登录降级）")
+        t = t.replace(old_catch, new_catch, 1)
+        ls.write_text(t, encoding="utf-8")
+    print("  短信风控识别 + 记住登录方式已应用")
+
+    # 3) PlatformLoginSheet：短信表单被拦时出一键降级按钮
+    sheet = root / "Sources/Coda/Features/Pages/PlatformLoginSheet.swift"
+    patch(sheet,
+          """            LoginMessage(text: login.message)
+            LoginSubmitButton(title: "登录",""",
+          """            LoginMessage(text: login.message)
+            if login.smsBlocked, login.methods.contains(.web) {
+                LoginSubmitButton(title: "短信被风控拦截，改用网页登录", isBusy: false, isEnabled: !isBusy) {
+                    session.select(.web, addsAccount: addsAccount)
+                }
+            } else if login.smsBlocked, login.methods.contains(.qr) {
+                LoginSubmitButton(title: "短信被风控拦截，改用扫码登录", isBusy: false, isEnabled: !isBusy) {
+                    session.select(.qr, addsAccount: addsAccount)
+                }
+            }
+            LoginSubmitButton(title: "登录",""",
+          "短信被拦一键降级按钮")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -1003,6 +1093,7 @@ def main() -> None:
     patch_foreground_resume(root)
     patch_one_tap_repair(root)
     patch_phone_login_persistence(root)
+    patch_login_fallback(root)
     patch_immersive_stage(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
