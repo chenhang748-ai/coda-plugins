@@ -1280,7 +1280,7 @@ private struct MiyinWaveRhythm: View {
     patch(settings,
           '                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")',
           '''                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")
-                Text("皮肤版 v12 · 各板块简洁")
+                Text("皮肤版 v13 · 探索闪退修复")
                     .font(.caption)
                     .foregroundStyle(.secondary)''',
           "皮肤版版本标记")
@@ -1422,7 +1422,7 @@ def patch_simple_all(root: pathlib.Path) -> None:
           '.pageSection(kind: "explore-category", estimatedHeight: 240)', "探索分类区高度")
     patch(shelves,
           "                HomeCoverShelf(items: model.items, loading: pageLoading, cardWidth: cardWidth) { item in",
-          "                HomeCoverShelf(items: Array(model.items.prefix(9)), loading: pageLoading, cardWidth: cardWidth, rows: 1) { item in",
+          "                HomeCoverShelf(items: Array(model.items.prefix(9)), loading: HorizontalPageLoading(isLoading: model.isLoading), cardWidth: cardWidth, rows: 1) { item in",
           "探索分类一行小卡限量")
     explore = root / "Sources/Coda/Features/Explore/ExploreView.swift"
     patch(explore,
@@ -1481,8 +1481,8 @@ def patch_distinct_simple(root: pathlib.Path) -> None:
           "ForEach(Array(catalog.categories.prefix(2))) { category in",
           "探索只留两个分类少下拉")
     patch(shelves,
-          "HomeCoverShelf(items: Array(model.items.prefix(9)), loading: pageLoading, cardWidth: cardWidth, rows: 1) { item in",
-          "HomeCoverShelf(items: Array(model.items.prefix(6)), loading: pageLoading, cardWidth: cardWidth, rows: 1) { item in",
+          "HomeCoverShelf(items: Array(model.items.prefix(9)), loading: HorizontalPageLoading(isLoading: model.isLoading), cardWidth: cardWidth, rows: 1) { item in",
+          "HomeCoverShelf(items: Array(model.items.prefix(6)), loading: HorizontalPageLoading(isLoading: model.isLoading), cardWidth: cardWidth, rows: 1) { item in",
           "探索分类六张少横滑")
     library = root / "Sources/Coda/Features/Shared/AggregateLibrarySections.swift"
     patch(library,

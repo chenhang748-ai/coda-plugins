@@ -186,32 +186,43 @@ struct SkinQuickRow: View {
         }
         return nil
     }
+    // 不用 LazyVGrid：探索页父容器是普通 VStack，懒网格嵌套有布局风险；
+    // 固定 2x2 用普通栈，首页/探索都稳。
     var body: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
-                  spacing: 12) {
-            if let liked {
-                whiteCard(icon: "heart.fill", title: "我的喜欢",
-                          subtitle: "\(liked.playlist.trackCount) 首",
-                          play: { CoverFlowPlayback.shared.play(.playlist(liked.playlist.id, name: liked.playlist.name)) },
-                          open: { openDestination(.playlist(liked.playlist.id)) })
-            } else {
-                whiteCard(icon: "heart.fill", title: "我的喜欢", subtitle: "登录后同步",
-                          play: nil, open: { openDestination(.collections) })
-            }
-            whiteCard(icon: "calendar", title: "每日推荐", subtitle: "今天为你挑的",
-                      play: nil, open: { openDestination(.daily) })
-            if let fmProvider = mode.providers.first {
-                whiteCard(icon: "radio", title: "私人电台", subtitle: "一首接一首",
-                          play: { PlayerService.shared.startFM(provider: fmProvider) },
-                          open: { PlayerService.shared.startFM(provider: fmProvider) })
-            } else {
-                whiteCard(icon: "radio", title: "私人电台", subtitle: "按你的口味",
-                          play: nil, open: { openDestination(.daily) })
-            }
-            whiteCard(icon: "clock.arrow.circlepath", title: "最近播放", subtitle: "接着听",
-                      play: nil, open: { openDestination(.recents) })
+        VStack(spacing: 12) {
+            HStack(spacing: 12) { likedCard; dailyCard }
+            HStack(spacing: 12) { fmCard; recentsCard }
         }
         .padding(.horizontal, Theme.Layout.contentInset)
+    }
+    @ViewBuilder private var likedCard: some View {
+        if let liked {
+            whiteCard(icon: "heart.fill", title: "我的喜欢",
+                      subtitle: "\(liked.playlist.trackCount) 首",
+                      play: { CoverFlowPlayback.shared.play(.playlist(liked.playlist.id, name: liked.playlist.name)) },
+                      open: { openDestination(.playlist(liked.playlist.id)) })
+        } else {
+            whiteCard(icon: "heart.fill", title: "我的喜欢", subtitle: "登录后同步",
+                      play: nil, open: { openDestination(.collections) })
+        }
+    }
+    private var dailyCard: some View {
+        whiteCard(icon: "calendar", title: "每日推荐", subtitle: "今天为你挑的",
+                  play: nil, open: { openDestination(.daily) })
+    }
+    @ViewBuilder private var fmCard: some View {
+        if let fmProvider = mode.providers.first {
+            whiteCard(icon: "radio", title: "私人电台", subtitle: "一首接一首",
+                      play: { PlayerService.shared.startFM(provider: fmProvider) },
+                      open: { PlayerService.shared.startFM(provider: fmProvider) })
+        } else {
+            whiteCard(icon: "radio", title: "私人电台", subtitle: "按你的口味",
+                      play: nil, open: { openDestination(.daily) })
+        }
+    }
+    private var recentsCard: some View {
+        whiteCard(icon: "clock.arrow.circlepath", title: "最近播放", subtitle: "接着听",
+                  play: nil, open: { openDestination(.recents) })
     }
     private func whiteCard(icon: String, title: String, subtitle: String,
                            play: (() -> Void)?, open: @escaping () -> Void) -> some View {
