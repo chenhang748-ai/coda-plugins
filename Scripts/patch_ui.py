@@ -1280,7 +1280,7 @@ private struct MiyinWaveRhythm: View {
     patch(settings,
           '                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")',
           '''                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")
-                Text("皮肤版 v10 · 简洁首页")
+                Text("皮肤版 v11 · 整体简洁")
                     .font(.caption)
                     .foregroundStyle(.secondary)''',
           "皮肤版版本标记")
@@ -1383,6 +1383,95 @@ def patch_home_simple(root: pathlib.Path) -> None:
           "简洁首页分区留白")
 
 
+def patch_simple_all(root: pathlib.Path) -> None:
+    """整体简洁（用户补充：每个板块都简洁）：全局小卡三列、分区标题变小、
+    探索货架一行小卡限量、排行榜预览 5 行、音乐库头缩小、歌单页大封面缩小、
+    设置白卡行。功能不删，更多内容点分区标题进二级页。"""
+    theme = root / "Sources/Coda/DesignSystem/Theme.swift"
+    patch(theme, "        static let cardSize: CGFloat = 178",
+          "        static let cardSize: CGFloat = 112", "全局封面卡小而整齐")
+    patch(theme, "        static let discoverySection: CGFloat = 32",
+          "        static let discoverySection: CGFloat = 24", "探索分区间距收紧")
+    patch(theme, "        static let sectionTitle: Font = .title2.weight(.semibold)",
+          "        static let sectionTitle: Font = .title3.weight(.semibold)", "分区标题简洁化")
+    patch(theme, "        static let detailTitle: Font = .title2.bold()",
+          "        static let detailTitle: Font = .title3.bold()", "详情标题简洁化")
+    patch(theme, "        static let trackRowHeight: CGFloat = 64",
+          "        static let trackRowHeight: CGFloat = 56", "歌曲行简洁化")
+    patch(theme, "        static let trackArtworkSize: CGFloat = 48",
+          "        static let trackArtworkSize: CGFloat = 44", "歌曲行封面简洁化")
+
+    cards = root / "Sources/Coda/DesignSystem/Cards.swift"
+    patch(cards,
+          """            ? [GridItem(.flexible(), spacing: Theme.Spacing.component, alignment: .top),
+               GridItem(.flexible(), spacing: Theme.Spacing.component, alignment: .top)]""",
+          """            ? [GridItem(.flexible(), spacing: Theme.Spacing.control, alignment: .top),
+               GridItem(.flexible(), spacing: Theme.Spacing.control, alignment: .top),
+               GridItem(.flexible(), spacing: Theme.Spacing.control, alignment: .top)]""",
+          "卡片网格三列小卡")
+    patch(cards,
+          "        LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.group) {",
+          "        LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.component) {",
+          "卡片网格行距收紧")
+
+    # 探索：货架一行小卡限量、排行榜预览 5 行、热搜词限量
+    shelves = root / "Sources/Coda/Features/Explore/ExploreShelves.swift"
+    patch(shelves, '.pageSection(kind: "explore-toplists", estimatedHeight: 620)',
+          '.pageSection(kind: "explore-toplists", estimatedHeight: 360)', "探索排行榜区高度")
+    patch(shelves, '.pageSection(kind: "explore-category", estimatedHeight: 480)',
+          '.pageSection(kind: "explore-category", estimatedHeight: 240)', "探索分类区高度")
+    patch(shelves,
+          "                HomeCoverShelf(items: model.items, loading: pageLoading, cardWidth: cardWidth) { item in",
+          "                HomeCoverShelf(items: Array(model.items.prefix(9)), loading: pageLoading, cardWidth: cardWidth, rows: 1) { item in",
+          "探索分类一行小卡限量")
+    explore = root / "Sources/Coda/Features/Explore/ExploreView.swift"
+    patch(explore,
+          "            HomeCoverShelf(items: charts, cardWidth: HomeLayout.coverSize) { toplist in",
+          "            HomeCoverShelf(items: Array(charts.prefix(9)), cardWidth: HomeLayout.coverSize, rows: 1) { toplist in",
+          "排行榜页一行小卡限量")
+    home_view = root / "Sources/Coda/Features/Home/HomeView.swift"
+    patch(home_view,
+          "        chartRowHeight + HomeToplistPreview.headerGap + chartRowHeight * 10 + 9",
+          "        chartRowHeight + HomeToplistPreview.headerGap + chartRowHeight * 5 + 4",
+          "排行榜预览五行高度")
+    patch(home_view,
+          "                MusicLibraryLoadingView(rowsPerColumn: 10, scrollsHorizontally: true,",
+          "                MusicLibraryLoadingView(rowsPerColumn: 5, scrollsHorizontally: true,",
+          "排行榜预览加载五行")
+    patch(home_view,
+          "                    ForEach(Array(tracks.prefix(10).enumerated()), id: \\.element.id) { index, track in",
+          "                    ForEach(Array(tracks.prefix(5).enumerated()), id: \\.element.id) { index, track in",
+          "排行榜预览五行")
+    search = root / "Sources/Coda/Features/Pages/SearchView.swift"
+    patch(search,
+          "                searchKeywords = Array(items.filter { $0 != keyword }.prefix(8))",
+          "                searchKeywords = Array(items.filter { $0 != keyword }.prefix(5))",
+          "热搜词限量")
+
+    # 音乐库：账号头缩小、收藏专辑货架限量
+    header = root / "Sources/Coda/Features/Pages/LibraryAccountHeader.swift"
+    patch(header, "    static var height: CGFloat { 100 }",
+          "    static var height: CGFloat { 72 }", "音乐库账号头简洁化")
+    library_sections = root / "Sources/Coda/Features/Shared/AggregateLibrarySections.swift"
+    patch(library_sections,
+          "            HomeCoverShelf(items: Array(collections.albums.prefix(24)), cardWidth: Theme.Layout.cardSize, rows: 1) { album in",
+          "            HomeCoverShelf(items: Array(collections.albums.prefix(9)), cardWidth: Theme.Layout.cardSize, rows: 1) { album in",
+          "收藏专辑货架限量")
+
+    # 歌单页：大封面缩小，一屏多看几首歌
+    hero = root / "Sources/Coda/Features/Detail/PlaylistDetailHero.swift"
+    patch(hero, "        let size = min(availableWidth * 0.68, 300)",
+          "        let size = min(availableWidth * 0.52, 220)", "歌单页封面简洁化")
+    patch(hero,
+          """        .frame(maxWidth: .infinity)
+        .padding(.top, Theme.Spacing.section)
+        .padding(.bottom, bottomPadding)""",
+          """        .frame(maxWidth: .infinity)
+        .padding(.top, Theme.Spacing.component)
+        .padding(.bottom, bottomPadding)""",
+          "歌单页头部留白收紧")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -1409,6 +1498,7 @@ def main() -> None:
     patch_miyin_player(root)
     patch_home_compact(root)
     patch_home_simple(root)
+    patch_simple_all(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(

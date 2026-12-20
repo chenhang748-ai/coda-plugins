@@ -102,13 +102,14 @@ struct SkinBackdrop: View {
         let dark = scheme == .dark
         ZStack {
             (dark ? Color.black : Color.white)
+            // 整体简洁：背景只留淡淡皮肤色，白卡和留白唱主角。
             LinearGradient(colors: skin.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)
-                .opacity(dark ? 0.85 : 0.80)
-            Circle().fill(skin.accent.opacity(0.55)).frame(width: 340, height: 340)
+                .opacity(dark ? 0.55 : 0.32)
+            Circle().fill(skin.accent.opacity(0.28)).frame(width: 340, height: 340)
                 .blur(radius: 70).offset(x: -130, y: -260)
-            Circle().fill(skin.deep.opacity(0.50)).frame(width: 300, height: 300)
+            Circle().fill(skin.deep.opacity(0.24)).frame(width: 300, height: 300)
                 .blur(radius: 70).offset(x: 140, y: 300)
-            (dark ? Color.black.opacity(0.42) : Color.white.opacity(0.38))
+            (dark ? Color.black.opacity(0.42) : Color.white.opacity(0.58))
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)

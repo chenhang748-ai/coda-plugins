@@ -187,7 +187,7 @@ patch("Sources/Coda/Features/Shared/PageFormStyle.swift", [
             .scrollContentBackground(.hidden)
             .background(SkinBackdrop())"""),
     ("content.listRowBackground(Color(uiColor: .secondarySystemBackground))",
-     "content.listRowBackground(SkinStore.shared.current.surfaceColor(dark: false).opacity(0.85))"),
+     "content.listRowBackground(Color.white.opacity(0.92))"),
 ])
 print("skins full-effect patch done")
 
