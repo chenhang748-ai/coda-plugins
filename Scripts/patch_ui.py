@@ -764,10 +764,10 @@ def patch_immersive_stage(root: pathlib.Path) -> None:
 
     view = root / "Sources/Coda/Features/Player/NowPlayingView.swift"
     patch(view,
-          '    @AppStorage("player.singleColumnLyricsVisible") private var showsSingleColumnLyrics = true',
-          '''    @AppStorage("player.singleColumnLyricsVisible") private var showsSingleColumnLyrics = true
-    @AppStorage("player.immersiveStageMode") private var immersiveStageMode = 1
-    @State private var immersiveStageActive = false''',
+          '    @State private var loadedArtwork = CachedImageState()',
+          '''    @AppStorage("player.immersiveStageMode") private var immersiveStageMode = 1
+    @State private var immersiveStageActive = false
+    @State private var loadedArtwork = CachedImageState()''',
           "沉浸台状态")
     patch(view,
           "            .frame(width: geo.size.width)",
@@ -1072,6 +1072,199 @@ def patch_login_fallback(root: pathlib.Path) -> None:
           "短信被拦一键降级按钮")
 
 
+def patch_miyin_player(root: pathlib.Path) -> None:
+    """弥音风播放页（用户确认效果图后执行）：默认大封面页而非小封面歌词页，
+    大封面大圆角居中、封面下两行歌词居中（点开全屏歌词）、歌名歌手左对齐
+    +圆形玻璃按钮、细进度条、大播放键、底部四图标、背景海浪随节奏缓动。
+    跳转副歌：数据源无副歌时间点，不硬做。沉浸台入口移到左上，
+    不再与右上收藏星标重叠。"""
+    view = root / "Sources/Coda/Features/Player/NowPlayingView.swift"
+    patch(view,
+          '    @AppStorage("player.singleColumnLyricsVisible") private var showsSingleColumnLyrics = true',
+          '''    @AppStorage("player.singleColumnLyricsVisible") private var showsSingleColumnLyrics = false
+    @AppStorage("player.miyinLayoutV1") private var miyinLayoutMigrated = false''',
+          "弥音布局默认大封面页")
+    patch(view,
+          "            .environment(\\.playlistPanelSelected, playlistTrack != nil)",
+          """            .environment(\\.playlistPanelSelected, playlistTrack != nil)
+            #if os(iOS)
+            .onAppear {
+                if !miyinLayoutMigrated {
+                    showsSingleColumnLyrics = false
+                    miyinLayoutMigrated = true
+                }
+            }
+            #endif""",
+          "弥音布局一次性迁移")
+    patch(view,
+          "        var trackHeight: CGFloat { 7 * scale }",
+          "        var trackHeight: CGFloat { 4.5 * scale }",
+          "弥音细进度条")
+    patch(view,
+          """        VStack {
+            HStack {
+                Spacer()
+                Button {
+                    immersiveStageActive = true""",
+          """        VStack {
+            HStack {
+                Button {
+                    immersiveStageActive = true""",
+          "沉浸台入口避开收藏")
+    patch(view,
+          """            }
+            Spacer()
+        }
+        .padding(.top, 54)
+        .padding(.trailing, 16)""",
+          """                Spacer()
+            }
+            Spacer()
+        }
+        .padding(.top, 54)
+        .padding(.leading, 16)""",
+          "沉浸台入口左上")
+    patch(view,
+          """            let coverSize = max(0, min(width,
+                available.size.height - controlsHeight - iPadMetadataHeight - 32))""",
+          """            let coverSize = max(0, min(width,
+                available.size.height - controlsHeight - iPadMetadataHeight - 104))""",
+          "大封面给两行歌词留位")
+    patch(view,
+          """                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                NowPlayingTrackInfoRow(""",
+          """                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(alignment: .bottom) {
+                        MiyinWaveRhythm(playing: player.isPlaying && !reducePlayerMotion)
+                            .frame(height: 120)
+                            .offset(y: 36)
+                    }
+                MiyinTwoLineLyrics(cursor: player.lyricsCursor, lyrics: player.lyrics) {
+                    showsSingleColumnLyrics = true
+                }
+                .frame(width: controlsWidth)
+                .padding(.top, 6)
+                NowPlayingTrackInfoRow(""",
+          "封面下两行歌词+海浪律动")
+    patch(view,
+          """                .background {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(.white.opacity(selected ? 0.16 : 0))
+                        .padding(3)
+                }""",
+          """                .background {
+                    Circle()
+                        .fill(.white.opacity(selected ? 0.22 : 0.10))
+                        .padding(2)
+                }""",
+          "底部圆形玻璃按钮")
+    text = view.read_text(encoding="utf-8")
+    if "struct MiyinTwoLineLyrics" not in text:
+        text += r"""
+
+#if os(iOS)
+/// 弥音风：大封面下两行歌词居中，当前行亮白、下一行淡灰；点开全屏歌词。
+private struct MiyinTwoLineLyrics: View {
+    @ObservedObject var cursor: LyricsCursor
+    let lyrics: ParsedLyrics?
+    let onTap: () -> Void
+
+    private var lines: [TimedLyricLine] { lyrics?.synchronizedLines ?? [] }
+    private var current: String {
+        guard let index = cursor.activeIndex, lines.indices.contains(index) else { return "" }
+        return lines[index].text
+    }
+    private var next: String {
+        guard let index = cursor.activeIndex, lines.indices.contains(index + 1) else {
+            return lines.first?.text ?? ""
+        }
+        return lines[index + 1].text
+    }
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Text(current.isEmpty ? " " : current)
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Text(next.isEmpty ? " " : next)
+                .font(.system(size: 15))
+                .foregroundStyle(.white.opacity(0.45))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .multilineTextAlignment(.center)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
+        .accessibilityLabel("歌词，点开全屏歌词")
+        .animation(.easeInOut(duration: 0.25), value: current)
+    }
+}
+
+/// 海浪律动：三层正弦波随播放缓动，振幅跟随频谱电平，不抢封面。
+private struct MiyinWaveRhythm: View {
+    let playing: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing)) { context in
+            Canvas { canvas, size in
+                let time = playing ? context.date.timeIntervalSinceReferenceDate : 0
+                let spectrum = AudioSpectrum.shared
+                let level = spectrum.isLive ? Double(spectrum.backgroundLevel(at: 2)) : 0
+                let accent = SkinStore.shared.skin(.player).accent
+                for layer in 0..<3 {
+                    let amplitude = (5.0 + level * 16.0) * (1.0 - Double(layer) * 0.25)
+                    let baseY = size.height * (0.55 + Double(layer) * 0.16)
+                    var path = Path()
+                    path.move(to: CGPoint(x: 0, y: size.height))
+                    var x = 0.0
+                    while x <= size.width {
+                        let phase = x / size.width * .pi * 2.2
+                            + time * (0.9 + Double(layer) * 0.35)
+                            + Double(layer) * 1.7
+                        path.addLine(to: CGPoint(x: x, y: baseY + sin(phase) * amplitude))
+                        x += 6
+                    }
+                    path.addLine(to: CGPoint(x: size.width, y: size.height))
+                    path.closeSubpath()
+                    canvas.fill(path, with: .color(accent.opacity(0.16 - Double(layer) * 0.045)))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+#endif
+"""
+        view.write_text(text, encoding="utf-8")
+        print("  弥音两行歌词/海浪视图已追加")
+
+    art = root / "Sources/Coda/Features/Player/NowPlayingPortraitArtwork.swift"
+    patch(art,
+          "            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))",
+          "            .clipShape(RoundedRectangle(cornerRadius: isArtworkPage ? 28 : 12, style: .continuous))",
+          "大封面大圆角")
+
+    bar = root / "Sources/Coda/Features/Player/PlayerBar.swift"
+    patch(bar,
+          """            PlayerPlayPauseButton(isPlaying: player.isPlaying, isLoading: player.showsPlaybackLoading,
+                                  size: 40 * glyphScale, width: width / 5, height: height,""",
+          """            PlayerPlayPauseButton(isPlaying: player.isPlaying, isLoading: player.showsPlaybackLoading,
+                                  size: 54 * glyphScale, width: width / 5, height: height,""",
+          "弥音大播放键")
+
+    # 首页留白：专属精选大卡缩小（250x334 -> 196x262），预估高度同步
+    card = root / "Sources/Coda/Features/Home/FeaturedCard.swift"
+    patch(card, "    static let width: CGFloat = 250", "    static let width: CGFloat = 196", "精选卡缩小宽")
+    patch(card, "    static let height: CGFloat = 334", "    static let height: CGFloat = 262", "精选卡缩小高")
+    home = root / "Sources/Coda/Features/Home/AggregateHomeView.swift"
+    patch(home,
+          '                            .pageSection(kind: "home-featured", estimatedHeight: 380)',
+          '                            .pageSection(kind: "home-featured", estimatedHeight: 312)',
+          "精选区预估高度")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -1095,6 +1288,7 @@ def main() -> None:
     patch_phone_login_persistence(root)
     patch_login_fallback(root)
     patch_immersive_stage(root)
+    patch_miyin_player(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(

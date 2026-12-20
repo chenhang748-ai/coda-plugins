@@ -59,7 +59,7 @@ struct SkinSettingsPage: View {
     @ViewBuilder private func skinRows(_ pick: @escaping (String) -> Void) -> some View {
         ForEach(CodaSkins.all) { skin in
             Button { pick(skin.id) } label: {
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
                     RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: skin.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 44, height: 44)
                     Text("\(skin.emoji) \(skin.name)").foregroundStyle(.primary)
                     Spacer()
@@ -141,7 +141,7 @@ struct SkinGreetingHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(nickname.map { "\(greeting) · \($0)" } ?? greeting)
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .lineLimit(1)
             Text(dateText)
                 .font(.system(size: 13))
@@ -194,7 +194,7 @@ struct SkinQuickRow: View {
                           play: nil, open: { openDestination(.collections) })
             }
             .padding(.horizontal, Theme.Layout.contentInset)
-            .padding(.vertical, 2)
+            .padding(.vertical, 6)
         }
     }
     private static var todayText: String {
@@ -209,13 +209,13 @@ struct SkinQuickRow: View {
         return ZStack(alignment: .bottomTrailing) {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Image(systemName: icon).font(.system(size: 20, weight: .semibold))
-                    Text(title).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                    Image(systemName: icon).font(.system(size: 17, weight: .semibold))
+                    Text(title).font(.system(size: 15, weight: .bold)).lineLimit(1)
                     Text(subtitle).font(.system(size: 12)).opacity(0.85).lineLimit(1)
                 }
                 .foregroundStyle(.white)
-                .frame(width: 132, height: 92, alignment: .leading)
-                .padding(14)
+                .frame(width: 118, height: 74, alignment: .leading)
+                .padding(12)
                 .background(LinearGradient(colors: skin.gradient, startPoint: .topLeading, endPoint: .bottomTrailing),
                             in: RoundedRectangle(cornerRadius: skin.panelRadius, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: skin.panelRadius, style: .continuous))
@@ -226,7 +226,7 @@ struct SkinQuickRow: View {
                     Image(systemName: "play.fill")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(skin.accent)
-                        .frame(width: 38, height: 38)
+                        .frame(width: 32, height: 32)
                         .background(.white, in: Circle())
                         .contentShape(Circle())
                 }
