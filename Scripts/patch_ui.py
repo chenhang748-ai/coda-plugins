@@ -747,6 +747,240 @@ def patch_phone_login_persistence(root: pathlib.Path) -> None:
         ac.write_text(a, encoding="utf-8")
     print("  全账号登录保活已应用")
 
+def patch_immersive_stage(root: pathlib.Path) -> None:
+    """弥音式横屏沉浸台：双栏黑胶/3D封面墙/双栏封面台/竖屏聚焦，旋转黑胶，逐字歌词复用现有卡拉OK列。"""
+    shake = root / "Sources/Coda/Features/Shared/ShakeToRotate.swift"
+    patch(shake,
+          "    /// Turning the setting off hands orientation back to the system.",
+          """    /// 沉浸台进出横屏：复用摇一摇的旋转+钉住机制，不受摇一摇开关影响。
+    public func requestStageOrientation(landscape: Bool) {
+        guard UIDevice.current.userInterfaceIdiom == .phone, let scene = activeScene else { return }
+        deviceOrientationAtSwitch = UIDevice.current.orientation
+        rotate(scene, to: landscape ? .landscape : .portrait)
+    }
+
+    /// Turning the setting off hands orientation back to the system.""",
+          "沉浸台方向请求")
+
+    view = root / "Sources/Coda/Features/Player/NowPlayingView.swift"
+    patch(view,
+          '    @AppStorage("player.singleColumnLyricsVisible") private var showsSingleColumnLyrics = true',
+          '''    @AppStorage("player.singleColumnLyricsVisible") private var showsSingleColumnLyrics = true
+    @AppStorage("player.immersiveStageMode") private var immersiveStageMode = 1
+    @State private var immersiveStageActive = false''',
+          "沉浸台状态")
+    patch(view,
+          "            .frame(width: geo.size.width)",
+          """            .frame(width: geo.size.width)
+            #if os(iOS)
+            .overlay {
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    if immersiveStageActive {
+                        immersiveStage(size: geo.size)
+                    } else {
+                        immersiveStageEntry
+                    }
+                }
+            }
+            #endif""",
+          "沉浸台入口挂载")
+
+    stage = r'''
+    #if os(iOS)
+    // MARK: - 横屏沉浸台（参考弥音）
+
+    private var immersiveStageEntry: some View {
+        VStack {
+            HStack {
+                Spacer()
+                Button {
+                    immersiveStageActive = true
+                    ShakeOrientationController.shared.requestStageOrientation(landscape: true)
+                } label: {
+                    Label("沉浸台", systemImage: "rectangle.expand.vertical")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(.white.opacity(0.14), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("进入横屏沉浸台")
+            }
+            Spacer()
+        }
+        .padding(.top, 54)
+        .padding(.trailing, 16)
+    }
+
+    private func immersiveStage(size: CGSize) -> some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+            VStack(spacing: 10) {
+                immersiveStageModeBar
+                Group {
+                    switch immersiveStageMode {
+                    case 0: immersivePortraitFocus(size: size)
+                    case 2: immersiveCoverWall(size: size)
+                    case 3: immersiveCoverStage(size: size)
+                    default: immersiveVinylStage(size: size)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                immersiveStageTransport
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 12)
+        }
+    }
+
+    private var immersiveStageModeBar: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(["竖屏聚焦", "双栏黑胶", "3D封面墙", "双栏封面台"].enumerated()), id: \.offset) { index, title in
+                Button(title) { immersiveStageMode = index }
+                    .font(.system(size: 13, weight: immersiveStageMode == index ? .bold : .regular))
+                    .foregroundStyle(immersiveStageMode == index ? .black : .white)
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
+                    .background(immersiveStageMode == index ? Color.white : Color.white.opacity(0.14), in: Capsule())
+                    .contentShape(Capsule())
+                    .buttonStyle(.plain)
+            }
+            Spacer()
+            Button {
+                immersiveStageActive = false
+                ShakeOrientationController.shared.requestStageOrientation(landscape: false)
+            } label: {
+                Label("退出沉浸台", systemImage: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 34)
+                    .background(.white.opacity(0.14), in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var immersiveStageTransport: some View {
+        HStack(spacing: 28) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(player.currentTrack?.name ?? "未在播放")
+                    .font(.system(size: 16, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                Text(player.currentTrack?.artistNames ?? "")
+                    .font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+            }
+            .frame(maxWidth: 260, alignment: .leading)
+            Spacer()
+            Button { player.previous() } label: {
+                Image(systemName: "backward.fill").font(.system(size: 22)).foregroundStyle(.white)
+                    .frame(width: 48, height: 48).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("上一首")
+            Button { player.togglePlayPause() } label: {
+                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.system(size: 52)).foregroundStyle(.white)
+                    .frame(width: 64, height: 64).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel(player.isPlaying ? "暂停" : "播放")
+            Button { player.next() } label: {
+                Image(systemName: "forward.fill").font(.system(size: 22)).foregroundStyle(.white)
+                    .frame(width: 48, height: 48).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("下一首")
+            Spacer()
+            Color.clear.frame(width: 260, height: 1)
+        }
+    }
+
+    private func immersiveVinylDisc(size: CGFloat) -> some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !player.isPlaying)) { context in
+            let angle = player.isPlaying
+                ? context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 12) / 12 * 360
+                : 0
+            ZStack {
+                Circle().fill(Color.black)
+                ForEach(0..<6, id: \.self) { ring in
+                    Circle().stroke(Color.white.opacity(0.07), lineWidth: 1)
+                        .padding(CGFloat(ring) * size * 0.055 + size * 0.04)
+                }
+                if let artworkImage {
+                    Image(platformImage: artworkImage).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: size * 0.46, height: size * 0.46).clipShape(Circle())
+                } else {
+                    Image(systemName: "music.note").font(.system(size: size * 0.16))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+                Circle().fill(.white.opacity(0.9)).frame(width: size * 0.035, height: size * 0.035)
+            }
+            .frame(width: size, height: size)
+            .rotationEffect(.degrees(angle))
+            .shadow(color: .black.opacity(0.6), radius: 30, y: 16)
+        }
+    }
+
+    private func immersiveVinylStage(size: CGSize) -> some View {
+        HStack(spacing: 36) {
+            immersiveVinylDisc(size: max(160, min(size.height * 0.58, size.width * 0.36)))
+            lyricsPanelContent.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func immersiveCoverStage(size: CGSize) -> some View {
+        HStack(spacing: 36) {
+            artworkView(size: max(160, min(size.height * 0.58, size.width * 0.36)), cornerRadius: 18)
+            lyricsPanelContent.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func immersivePortraitFocus(size: CGSize) -> some View {
+        VStack(spacing: 18) {
+            immersiveVinylDisc(size: max(150, min(size.height * 0.44, size.width * 0.3)))
+            lyricsPanelContent.frame(maxWidth: 640, maxHeight: .infinity)
+        }
+    }
+
+    private func immersiveCoverWall(size: CGSize) -> some View {
+        let tracks = Array(player.activeQueue.prefix(24))
+        let columns = [GridItem(.adaptive(minimum: 92, maximum: 120), spacing: 18)]
+        return ScrollView {
+            if tracks.isEmpty {
+                Text("播放队列为空，先播一首歌再来看封面墙")
+                    .foregroundStyle(.white.opacity(0.65)).padding(.top, 40)
+            } else {
+                LazyVGrid(columns: columns, spacing: 18) {
+                    ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in
+                        Button { player.playTrack(track) } label: {
+                            VStack(spacing: 6) {
+                                CachedAsyncImage(url: track.album.picUrl.flatMap { URL(string: $0) }?.resizedImageURL(256)) { Color.white.opacity(0.08) }
+                                    .aspectRatio(1, contentMode: .fill)
+                                    .frame(width: 104, height: 104)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(track.id == player.currentTrack?.id ? Color.white : .clear, lineWidth: 2.5))
+                                    .rotation3DEffect(.degrees(-14), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
+                                    .shadow(color: .black.opacity(0.5), radius: 12, x: 8, y: 8)
+                                Text(track.name).font(.system(size: 12)).foregroundStyle(.white)
+                                    .lineLimit(1).frame(width: 104)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("播放 \(track.name)")
+                    }
+                }
+                .padding(.vertical, 16)
+            }
+        }
+    }
+    #endif
+
+'''
+    patch(view,
+          "    private func lyricsPanelSelected(singleColumn: Bool) -> Bool {",
+          stage + "    private func lyricsPanelSelected(singleColumn: Bool) -> Bool {",
+          "沉浸台四种模式")
+
 
 def main() -> None:
     if len(sys.argv) < 2:
@@ -769,6 +1003,7 @@ def main() -> None:
     patch_foreground_resume(root)
     patch_one_tap_repair(root)
     patch_phone_login_persistence(root)
+    patch_immersive_stage(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(
