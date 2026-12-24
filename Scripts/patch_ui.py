@@ -1647,7 +1647,8 @@ def patch_cross_source_playback(root: pathlib.Path) -> None:
           "            if await source.isAvailable() { usable.append(source) }",
           """            // 平台插件未登录时 getAvailability 可能报未配置，但搜索与
             // 游客播放常可用；已启用的平台一律试，失败原因会报出来。
-            if source.id.platform != nil || await source.isAvailable() { usable.append(source) }""",
+            let available = await source.isAvailable()
+            if source.id.platform != nil || available { usable.append(source) }""",
           "未登录平台不被可用性门槛挡住")
     patch(resolver,
           "        case .noMatch: return 10 * 60",
