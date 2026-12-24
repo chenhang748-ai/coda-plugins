@@ -1280,7 +1280,7 @@ private struct MiyinWaveRhythm: View {
     patch(settings,
           '                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")',
           '''                SettingsPageLink(page: .about, title: "关于", systemImage: "info.circle")
-                Text("皮肤版 v14 · 全面闪退审计修复")
+                Text("皮肤版 v15 · 跨平台换源修复")
                     .font(.caption)
                     .foregroundStyle(.secondary)''',
           "皮肤版版本标记")
@@ -1626,6 +1626,59 @@ def patch_crash_audit(root: pathlib.Path) -> None:
           "歌曲面板负高度防护")
 
 
+def patch_cross_source_playback(root: pathlib.Path) -> None:
+    """v15 跨平台换源修复（周杰伦《搁浅》波点仅试听、网易云/汽水找不到）。
+
+    根因：①换源只问已登录/游客开启的平台，QQ 未登录就从不被问，
+    而周杰伦原版恰在 QQ；②每平台只搜前 10 条，翻唱/Live 排前面时
+    原版被截断；③时长差卡 5 秒且无时长直接拒，平台元数据差异误杀；
+    ④找不到的结论缓存 10 分钟，登录/更新后仍报旧结果。
+    修法：所有未禁用平台都参与换源（搜索无需账号，游客流能播就播，
+    不能播把原因报出来）；候选扩到 30 条；时长容差 8 秒，无时长但
+    歌名精确+专辑一致时放行（主唱与版本标签门槛不变，防翻唱/Live）；
+    无匹配缓存缩到 2 分钟。版权独占且各账号都无权限的歌仍播不了，
+    这是平台权限不是匹配问题，提示里会逐平台说明。"""
+    resolver = root / "Sources/Coda/Core/Player/AudioSources/AudioSourceResolver.swift"
+    patch(resolver,
+          "        await MainActor.run { Set(AggregateMode.shared.browsingProviders) }",
+          "        await MainActor.run { Set(AggregateMode.shared.order.filter { AggregateMode.shared.isEnabled($0) }) }",
+          "换源问全部未禁用平台（含未登录QQ）")
+    patch(resolver,
+          "            if await source.isAvailable() { usable.append(source) }",
+          """            // 平台插件未登录时 getAvailability 可能报未配置，但搜索与
+            // 游客播放常可用；已启用的平台一律试，失败原因会报出来。
+            if source.id.platform != nil || await source.isAvailable() { usable.append(source) }""",
+          "未登录平台不被可用性门槛挡住")
+    patch(resolver,
+          "        case .noMatch: return 10 * 60",
+          "        case .noMatch: return 2 * 60",
+          "无匹配缓存缩到2分钟")
+    matcher = root / "Sources/Coda/Core/Player/AudioSources/AudioSourceTrackMatcher.swift"
+    patch(matcher,
+          "    static let candidateLimit = 10",
+          "    static let candidateLimit = 30",
+          "换源候选扩到30条")
+    script = root / "Sources/Coda/Core/Plugins/ScriptAudioSource.swift"
+    patch(script,
+          '[.string(query.keyword), 10, 0])',
+          '[.string(query.keyword), 30, 0])',
+          "换源搜索每平台取30条")
+    recording = root / "Sources/Coda/Core/Models/RecordingMatcher.swift"
+    patch(recording,
+          "        static let playback = Policy(durationCap: 5, requiresDuration: true, allowsUncreditedInstrumental: false)",
+          "        static let playback = Policy(durationCap: 8, requiresDuration: true, allowsUncreditedInstrumental: false)",
+          "换源时长容差放宽到8秒")
+    patch(recording,
+          """        if policy.requiresDuration, delta == nil { return nil }""",
+          """        // 无时长元数据时，歌名精确且专辑一致也可认定同一录音；
+        // 主唱与版本标签的门槛在下面照常把关。
+        if policy.requiresDuration, delta == nil {
+            let albumKey = album.map { RecordingTitle($0).base } ?? ""
+            guard match.exact, !albumKey.isEmpty, albumKey == target.album else { return nil }
+        }""",
+          "无时长但歌名专辑精确时放行")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("用法: patch_ui.py <Coda 源码根目录>")
@@ -1655,6 +1708,7 @@ def main() -> None:
     patch_simple_all(root)
     patch_distinct_simple(root)
     patch_crash_audit(root)
+    patch_cross_source_playback(root)
     # B 版液态玻璃彩布局（chenhang748-ai 定制）
     import importlib.util
     spec = importlib.util.spec_from_file_location(
